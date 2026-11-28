@@ -257,13 +257,32 @@ input, select { font: inherit; }
 .pv-x { height: 2.25rem; width: 2.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.375rem; background: var(--bg); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; transition: background-color 0.15s; }
 .pv-x:hover { background: rgba(255, 255, 255, 0.1); }
 .pv-groups { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; row-gap: 0.5rem; }
-.pv-group { display: flex; width: 196px; flex-shrink: 0; align-items: center; gap: 0.625rem; }
+.pv-group { position: relative; display: flex; flex-shrink: 0; align-items: center; gap: 0.5rem; }
 .pv-reroll { height: 2.25rem; width: 2.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.375rem; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: transparent; border: none; transition: background-color 0.15s, color 0.15s; }
 .pv-reroll:hover { background: rgba(255, 255, 255, 0.1); color: var(--text-on-dark); }
 .pv-who { min-width: 0; flex: 1; line-height: 1.25; margin: 0; }
 .pv-name { font-family: var(--font-display); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.025em; color: var(--text-on-dark); }
 .pv-name-lieu { font-family: var(--font-body); font-style: italic; text-transform: none; letter-spacing: normal; }
 .pv-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--dim-on-dark); }
+.pv-nav { height: 2rem; width: 2rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 9999px; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: transparent; border: none; padding: 0; transition: background-color 0.15s, color 0.15s; }
+.pv-nav:hover { background: rgba(255, 255, 255, 0.1); color: var(--text-on-dark); }
+.pv-namebtn { display: flex; align-items: center; gap: 0.25rem; background: none; border: none; padding: 0.125rem 0; color: var(--text-on-dark); cursor: pointer; text-align: left; min-width: 0; }
+.pv-namebtn:hover .pv-name { color: #e3c878; }
+.pv-namebtn .pv-chev { color: var(--dim-on-dark); display: flex; flex-shrink: 0; }
+.pv-dd { position: absolute; top: calc(100% + 0.5rem); left: 0; z-index: 50; display: flex; flex-direction: column; width: 19rem; max-width: calc(100vw - 2rem); max-height: 46vh; overflow-y: auto; border-radius: 0.5rem; background: var(--surface-dark); box-shadow: inset 0 0 0 1px var(--border-dark), 0 18px 30px rgba(0, 0, 0, 0.5); padding: 0.25rem; }
+.pv-dd[hidden] { display: none; }
+.pv-dd-row { display: flex; align-items: center; gap: 0.625rem; width: 100%; padding: 0.4375rem 0.5rem; border: none; border-radius: 0.375rem; background: none; color: var(--text-on-dark); text-align: left; cursor: pointer; }
+.pv-dd-row:hover { background: rgba(255, 255, 255, 0.08); }
+.pv-dd-row.cur { background: rgba(169, 126, 47, 0.28); }
+.pv-dd-row:disabled { opacity: 0.38; cursor: default; }
+.pv-dd-row:disabled:hover { background: none; }
+.pv-dd-num { flex-shrink: 0; min-width: 1.625rem; font-size: 0.8125rem; font-weight: 700; color: var(--dim-on-dark); }
+.pv-dd-main { min-width: 0; flex: 1; line-height: 1.2; }
+.pv-dd-name { font-family: var(--font-display); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.025em; }
+.pv-dd-name.lieu { font-family: var(--font-body); font-style: italic; text-transform: none; letter-spacing: normal; font-size: 0.875rem; }
+.pv-dd-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--dim-on-dark); }
+.pv-dd-played { flex-shrink: 0; color: #e3c878; display: flex; }
+.snums { font-weight: 600; color: var(--text); }
 .btn-full { height: 2.25rem; flex-shrink: 0; border-radius: 0.375rem; background: var(--bg); padding: 0 0.75rem; font-size: 0.75rem; font-weight: 500; color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; transition: background-color 0.15s; }
 .btn-full:hover { background: rgba(255, 255, 255, 0.1); }
 .btn-start { height: 2.5rem; padding: 0 1rem; font-size: 0.875rem; flex-shrink: 0; }
@@ -638,6 +657,7 @@ var ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   chevL: '<path d="m15 18-6-6 6-6"/>',
   chevR: '<path d="m9 18 6-6-6-6"/>',
+  chevD: '<path d="m6 9 6 6 6-6"/>',
   pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
   eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
@@ -1148,11 +1168,13 @@ function sessionCardHtml(s) {
       + '<button type="button" class="btn-paper2 btn-trash" data-del="' + s.id + '" aria-label="Supprimer cette partie">' + icon("trash", 15) + "</button>"
       + "</div>";
   }
+  var dungeonNum = s.kind === "mix" && s.dungeonKey ? s.dungeonKey : s.heroKey;
   return '<div class="scard papier">'
     + (heroFiche ? '<img class="simg" src="' + imgOf(heroFiche) + '" alt="" />' : "")
     + '<div class="smid"><div class="stitle-row"><p class="stitle">' + esc(nomPartie(s.title)) + "</p>"
     + (active ? '<span class="active-badge">Active</span>' : "")
-    + '</div><p class="smeta">' + itemCount + " objet" + (itemCount > 1 ? "s" : "") + " dans le sac · " + s.state.goodCount + " bons dés, " + s.state.evilCount + " dés maléfiques</p>"
+    + '</div><p class="smeta snums">Héros ' + esc(s.heroKey) + " · Donjon " + esc(dungeonNum) + "</p>"
+    + '<p class="smeta">' + itemCount + " objet" + (itemCount > 1 ? "s" : "") + " dans le sac · " + s.state.goodCount + " bons dés, " + s.state.evilCount + " dés maléfiques</p>"
     + '<p class="sdate">Dernière activité : ' + esc(date) + "</p></div>"
     + right + "</div>";
 }
@@ -1384,45 +1406,96 @@ function resumeSession(s) {
   }
   renderNav();
 }
-function previewRerollHero() {
+/* Applique un nouveau héros à l'aperçu : en mix, il remplace le héros
+   du mix ; sur une fiche vue en région, il change la fiche ; sur une
+   fiche entière, l'aperçu devient un mix (nouveau héros + donjon de la
+   fiche). Même logique, symétrique, pour le donjon. */
+function applyPreviewHero(f) {
   var sel = S.selection;
-  if (!sel || sel.started) return;
+  if (!sel || sel.started || !f) return;
   if (sel.type === "mix") {
-    var h1 = pickOtherFiche(sel.dungeonFiche.num, sel.heroFiche.num);
-    if (!h1) return;
-    S.mix = { heroFiche: h1, dungeonFiche: sel.dungeonFiche };
-    setSelection({ type: "mix", heroFiche: h1, dungeonFiche: sel.dungeonFiche, started: false });
+    if (f.num === sel.dungeonFiche.num || f.num === sel.heroFiche.num) return;
+    S.mix = { heroFiche: f, dungeonFiche: sel.dungeonFiche };
+    setSelection({ type: "mix", heroFiche: f, dungeonFiche: sel.dungeonFiche, started: false });
     return;
   }
   if (sel.region) {
-    var other = pickOtherFiche(sel.fiche.num);
-    if (other) setSelection({ type: "fiche", fiche: other, region: sel.region, started: false });
+    if (f.num !== sel.fiche.num) setSelection({ type: "fiche", fiche: f, region: sel.region, started: false });
     return;
   }
-  var h2 = pickOtherFiche(sel.fiche.num);
-  if (!h2) return;
-  S.mix = { heroFiche: h2, dungeonFiche: sel.fiche };
-  setSelection({ type: "mix", heroFiche: h2, dungeonFiche: sel.fiche, started: false });
+  if (f.num === sel.fiche.num) return;
+  S.mix = { heroFiche: f, dungeonFiche: sel.fiche };
+  setSelection({ type: "mix", heroFiche: f, dungeonFiche: sel.fiche, started: false });
+}
+function applyPreviewDungeon(f) {
+  var sel = S.selection;
+  if (!sel || sel.started || !f) return;
+  if (sel.type === "mix") {
+    if (f.num === sel.heroFiche.num || f.num === sel.dungeonFiche.num) return;
+    S.mix = { heroFiche: sel.heroFiche, dungeonFiche: f };
+    setSelection({ type: "mix", heroFiche: sel.heroFiche, dungeonFiche: f, started: false });
+    return;
+  }
+  if (sel.region) {
+    if (f.num !== sel.fiche.num) setSelection({ type: "fiche", fiche: f, region: sel.region, started: false });
+    return;
+  }
+  if (f.num === sel.fiche.num) return;
+  S.mix = { heroFiche: sel.fiche, dungeonFiche: f };
+  setSelection({ type: "mix", heroFiche: sel.fiche, dungeonFiche: f, started: false });
+}
+function previewRerollHero() {
+  var sel = S.selection;
+  if (!sel || sel.started) return;
+  var f = sel.type === "mix"
+    ? pickOtherFiche(sel.dungeonFiche.num, sel.heroFiche.num)
+    : pickOtherFiche(sel.fiche.num);
+  if (f) applyPreviewHero(f);
 }
 function previewRerollDungeon() {
   var sel = S.selection;
   if (!sel || sel.started) return;
-  if (sel.type === "mix") {
-    var d1 = pickOtherFiche(sel.heroFiche.num, sel.dungeonFiche.num);
-    if (!d1) return;
-    S.mix = { heroFiche: sel.heroFiche, dungeonFiche: d1 };
-    setSelection({ type: "mix", heroFiche: sel.heroFiche, dungeonFiche: d1, started: false });
-    return;
+  var f = sel.type === "mix"
+    ? pickOtherFiche(sel.heroFiche.num, sel.dungeonFiche.num)
+    : pickOtherFiche(sel.fiche.num);
+  if (f) applyPreviewDungeon(f);
+}
+/* Fiche suivante ou précédente dans l'ordre des fiches (01 à 70),
+   en bouclant au bout, en sautant la fiche à éviter (l'autre moitié
+   d'un mix). Sert aux boutons ronds ‹ › de la barre d'aperçu. */
+function stepFiche(fromNum, dir, avoidNum) {
+  var list = PLAYABLE, n = list.length, idx = -1, i, k;
+  for (i = 0; i < n; i++) if (list[i].num === fromNum) { idx = i; break; }
+  if (idx < 0 || n < 2) return null;
+  for (k = 1; k < n; k++) {
+    var cand = list[(((idx + dir * k) % n) + n) % n];
+    if (cand.num !== avoidNum) return cand;
   }
-  if (sel.region) {
-    var other = pickOtherFiche(sel.fiche.num);
-    if (other) setSelection({ type: "fiche", fiche: other, region: sel.region, started: false });
-    return;
-  }
-  var d2 = pickOtherFiche(sel.fiche.num);
-  if (!d2) return;
-  S.mix = { heroFiche: sel.fiche, dungeonFiche: d2 };
-  setSelection({ type: "mix", heroFiche: sel.fiche, dungeonFiche: d2, started: false });
+  return null;
+}
+function previewStepHero(dir) {
+  var sel = S.selection;
+  if (!sel || sel.started) return;
+  var from = sel.type === "mix" ? sel.heroFiche.num : sel.fiche.num;
+  var avoid = sel.type === "mix" ? sel.dungeonFiche.num : undefined;
+  var f = stepFiche(from, dir, avoid);
+  if (f) applyPreviewHero(f);
+}
+function previewStepDungeon(dir) {
+  var sel = S.selection;
+  if (!sel || sel.started) return;
+  var from = sel.type === "mix" ? sel.dungeonFiche.num : sel.fiche.num;
+  var avoid = sel.type === "mix" ? sel.heroFiche.num : undefined;
+  var f = stepFiche(from, dir, avoid);
+  if (f) applyPreviewDungeon(f);
+}
+function previewPickHero(num) {
+  var f = ficheByNum(num);
+  if (f) applyPreviewHero(f);
+}
+function previewPickDungeon(num) {
+  var f = ficheByNum(num);
+  if (f) applyPreviewDungeon(f);
 }
 
 /* ---------------- Sélection (fiche ouverte) ---------------- */
@@ -1454,6 +1527,68 @@ function buildSelection() {
   renderDiceBar();
   buildViewer();
 }
+/* Lignes d'un menu déroulant de la barre d'aperçu : toutes les fiches,
+   numérotées (01 à 70), la fiche en cours en surbrillance, un crochet
+   sur celles déjà jouées, et la fiche de l'autre moitié d'un mix
+   désactivée (on ne peut pas jouer la même fiche des deux côtés). */
+function pvDdRows(kind, currentNum, otherNum) {
+  return PLAYABLE.map(function (f) {
+    var isCur = f.num === currentNum;
+    var isOther = !!otherNum && f.num === otherNum;
+    var played = (save.playCounts[f.num] || 0) > 0;
+    var name = kind === "hero" ? f.hero : f.lieu;
+    var sub = kind === "hero" ? f.classe : "";
+    return '<button type="button" class="pv-dd-row' + (isCur ? " cur" : "") + '" data-pick-' + kind + '="' + f.num + '"'
+      + (isOther ? " disabled" : "") + ' role="option" aria-selected="' + isCur + '">'
+      + '<span class="pv-dd-num">' + f.num + "</span>"
+      + '<span class="pv-dd-main"><span class="pv-dd-name' + (kind === "donjon" ? " lieu" : "") + '">' + esc(name) + "</span>"
+      + (sub ? '<span class="pv-dd-sub">' + esc(sub) + "</span>" : "")
+      + "</span>"
+      + (played ? '<span class="pv-dd-played" title="Déjà jouée">' + icon("check", 14) + "</span>" : "")
+      + "</button>";
+  }).join("");
+}
+function pvGroupHtml(kind, fiche, currentNum, otherNum) {
+  var isHero = kind === "hero";
+  var name = isHero ? fiche.hero : fiche.lieu;
+  var sub = isHero ? fiche.classe : "Donjon";
+  return '<div class="pv-group">'
+    + '<button type="button" class="pv-reroll" id="pv-reroll-' + kind + '" aria-label="Autre ' + (isHero ? "héros" : "donjon") + ' au hasard" title="Autre ' + (isHero ? "héros" : "donjon") + '">' + icon("dices", 16) + "</button>"
+    + '<button type="button" class="pv-nav" id="pv-prev-' + kind + '" aria-label="' + (isHero ? "Héros" : "Donjon") + ' précédent">' + icon("chevL", 16) + "</button>"
+    + '<div class="pv-who"><button type="button" class="pv-namebtn" id="pv-menu-' + kind + '" aria-haspopup="listbox" aria-expanded="false" aria-label="Choisir ' + (isHero ? "un héros" : "un donjon") + ' dans la liste">'
+    + '<span class="pv-name' + (isHero ? "" : " pv-name-lieu") + '">' + esc(name) + '</span><span class="pv-chev">' + icon("chevD", 14) + "</span></button>"
+    + '<span class="pv-sub">' + esc(sub) + "</span></div>"
+    + '<button type="button" class="pv-nav" id="pv-next-' + kind + '" aria-label="' + (isHero ? "Héros" : "Donjon") + ' suivant">' + icon("chevR", 16) + "</button>"
+    + '<div class="pv-dd" id="pv-dd-' + kind + '" role="listbox" aria-label="' + (isHero ? "Tous les héros" : "Tous les donjons") + '" hidden>' + pvDdRows(kind, currentNum, otherNum) + "</div>"
+    + "</div>";
+}
+function closePvMenus() {
+  ["hero", "donjon"].forEach(function (kind) {
+    var dd = el("pv-dd-" + kind);
+    if (dd) dd.hidden = true;
+    var btn = el("pv-menu-" + kind);
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  });
+}
+function togglePvMenu(kind) {
+  var dd = el("pv-dd-" + kind);
+  var btn = el("pv-menu-" + kind);
+  if (!dd || !btn) return;
+  var willOpen = dd.hidden;
+  closePvMenus();
+  if (willOpen) {
+    dd.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    var cur = dd.querySelector(".pv-dd-row.cur");
+    if (cur) dd.scrollTop = Math.max(0, cur.offsetTop - dd.clientHeight / 2 + cur.clientHeight / 2);
+  }
+}
+function onDocClickPvMenu(e) {
+  if (!e.target || !e.target.closest || !e.target.closest(".pv-group")) closePvMenus();
+}
+function onKeyPvMenu(e) {
+  if (e.key === "Escape") closePvMenus();
+}
 function renderPreviewBar() {
   var mount = el("pvbar");
   if (!mount) return;
@@ -1462,16 +1597,15 @@ function renderPreviewBar() {
   var hero = sel.type === "mix" ? sel.heroFiche : sel.fiche;
   var dungeon = sel.type === "mix" ? sel.dungeonFiche : sel.fiche;
   var region = sel.type === "fiche" ? sel.region : undefined;
+  var isMix = sel.type === "mix";
   var html = '<div class="previewbar">'
     + '<button type="button" class="pv-x" id="pv-close" aria-label="Fermer l\'aperçu">' + icon("x", 17) + "</button>"
     + '<div class="pv-groups">';
   if (region !== "bas") {
-    html += '<div class="pv-group"><button type="button" class="pv-reroll" id="pv-reroll-hero" aria-label="Autre héros au hasard" title="Autre héros">' + icon("dices", 16) + "</button>"
-      + '<p class="pv-who"><span class="pv-name">' + esc(hero.hero) + '</span><span class="pv-sub">' + esc(hero.classe) + "</span></p></div>";
+    html += pvGroupHtml("hero", hero, hero.num, isMix ? dungeon.num : null);
   }
   if (region !== "haut") {
-    html += '<div class="pv-group"><button type="button" class="pv-reroll" id="pv-reroll-donjon" aria-label="Autre donjon au hasard" title="Autre donjon">' + icon("dices", 16) + "</button>"
-      + '<p class="pv-who"><span class="pv-name pv-name-lieu">' + esc(dungeon.lieu) + '</span><span class="pv-sub">Donjon</span></p></div>';
+    html += pvGroupHtml("donjon", dungeon, dungeon.num, isMix ? hero.num : null);
   }
   if (region) {
     html += '<button type="button" class="btn-full" id="pv-full">Voir la fiche entière</button>';
@@ -1483,6 +1617,20 @@ function renderPreviewBar() {
   if (rh) rh.addEventListener("click", previewRerollHero);
   var rd = el("pv-reroll-donjon");
   if (rd) rd.addEventListener("click", previewRerollDungeon);
+  [["hero", previewStepHero, previewPickHero], ["donjon", previewStepDungeon, previewPickDungeon]].forEach(function (cfg) {
+    var kind = cfg[0];
+    var prev = el("pv-prev-" + kind);
+    if (prev) prev.addEventListener("click", function () { cfg[1](-1); });
+    var next = el("pv-next-" + kind);
+    if (next) next.addEventListener("click", function () { cfg[1](1); });
+    var menuBtn = el("pv-menu-" + kind);
+    if (menuBtn) menuBtn.addEventListener("click", function () { togglePvMenu(kind); });
+    Array.prototype.forEach.call(mount.querySelectorAll("[data-pick-" + kind + "]"), function (b) {
+      b.addEventListener("click", function () { cfg[2](b.getAttribute("data-pick-" + kind)); });
+    });
+  });
+  document.addEventListener("click", onDocClickPvMenu);
+  document.addEventListener("keydown", onKeyPvMenu);
   var pf = el("pv-full");
   if (pf) pf.addEventListener("click", function () { openFiche(hero); });
   el("pv-start").addEventListener("click", startPreview);
