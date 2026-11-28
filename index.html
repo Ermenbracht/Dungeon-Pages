@@ -73,6 +73,15 @@
 *::-webkit-scrollbar-thumb:hover { background: rgba(150, 128, 92, 0.8); }
 *::-webkit-scrollbar-corner { background: transparent; }
 html, body { margin: 0; padding: 0; background: var(--bg); }
+/* Gouttière de la barre de défilement de la fenêtre réservée en
+   permanence. Selon la vue, la page défile dans la fenêtre (Accueil,
+   Aventures) ou dans sa propre zone à hauteur fixe (Règlements) : la
+   barre de la fenêtre est donc présente dans un cas, absente dans
+   l'autre. Sans gouttière réservée, la largeur utile change d'une
+   vue à l'autre et le menu du haut, centré, se décale à chaque
+   changement de vue. Avec la gouttière toujours réservée, la largeur
+   ne bouge jamais et le menu reste exactement à la même place. */
+html { scrollbar-gutter: stable; }
 body { font-family: var(--font-sans); }
 button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 button { font: inherit; cursor: pointer; }
@@ -748,11 +757,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjguNg==) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjguNw==) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261128.6";
+var APP_VERSION = "20261128.7";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
