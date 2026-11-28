@@ -3048,6 +3048,24 @@ function clientId() {
   var gate = el("gate-client-id");
   return ((input && input.value) || "").trim() || ((gate && gate.value) || "").trim() || cfg.clientId || DRIVE_CLIENT_ID || "";
 }
+/* URL de redirection OAuth : toujours l'adresse canonique du site
+   publié, jamais l'adresse d'où la page est ouverte. Google ne
+   reconnaît que les URL de redirection autorisées dans la console
+   du projet ; quand l'app est ouverte ailleurs (aperçu, autre
+   hébergement), envoyer l'adresse courante comme redirect_uri
+   donne l'erreur 400 invalid_request. */
+var OAUTH_REDIRECT_URI = "https://ermenbracht.github.io/Dungeon-Pages/";
+/* Format attendu d'un Client ID Google : des chiffres, un tiret,
+   32 caractères, puis .apps.googleusercontent.com. On le vérifie
+   AVANT d'envoyer quoi que ce soit à Google : une clé mal formée
+   (lettre « o » tapée à la place du chiffre « 0 », clé tronquée...)
+   est refusée ici avec un message clair, au lieu de partir en
+   requête invalide qui revient en erreur 400 incompréhensible. */
+var CLIENT_ID_PATTERN = /^[0-9]+-[a-z0-9]{32}\.apps\.googleusercontent\.com$/;
+var CLIENT_ID_FORMAT_MSG = "Client ID mal formé. Il doit ressembler à : 123456789012-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com (des chiffres, un tiret, 32 caractères, puis .apps.googleusercontent.com). Copie-le au complet depuis la console Google sans le retaper : un « o » à la place d'un « 0 » suffit à le rendre invalide.";
+function clientIdWellFormed(cid) {
+  return !!cid && CLIENT_ID_PATTERN.test(String(cid).trim());
+}
 function fichesFolder() {
   var cfg = loadCfg();
   return cfg.fichesFolderId ? { id: cfg.fichesFolderId, name: cfg.fichesFolderName || "" } : null;
@@ -3247,12 +3265,14 @@ function loadGoogleScript(src) {
 function requestDriveToken(interactive) {
   var cid = clientId();
   if (!cid) return Promise.reject(new Error("client-id"));
+  if (!clientIdWellFormed(cid)) return Promise.reject(new Error("client-id-malformed"));
   return loadGoogleScript("https://accounts.google.com/gsi/client")
     .then(function () {
       return new Promise(function (resolve, reject) {
         var settled = false;
         var tc = google.accounts.oauth2.initTokenClient({
           client_id: cid,
+          redirect_uri: OAUTH_REDIRECT_URI,
           scope: "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file",
           callback: function (resp) {
             if (settled) return;
@@ -3307,6 +3327,7 @@ document.addEventListener("visibilitychange", function () {
 function connectDrive() {
   var cid = clientId();
   if (!cid) { setSyncStatus("aucun Client ID Google"); return; }
+  if (!clientIdWellFormed(cid)) { setSyncStatus(CLIENT_ID_FORMAT_MSG, "busy"); return; }
   var cfg = loadCfg();
   cfg.clientId = cid;
   cfg.keyCleared = false;
@@ -3677,6 +3698,7 @@ function refreshFichesIfChanged() {
    Si Google ne répond pas, l'app continue sur le cache, sans bloquer. */
 function silentReconnectAndRefresh() {
   if (!clientId()) { setSyncStatus("local seulement"); return; }
+  if (!clientIdWellFormed(clientId())) { setSyncStatus(CLIENT_ID_FORMAT_MSG, "busy"); return; }
   requestDriveToken(false)
     .then(function () {
       setSyncStatus("connecté", "on");
@@ -3769,6 +3791,7 @@ function afterFichesLoaded() {
 function gateConnect() {
   var cid = clientId();
   if (!cid) { gateStatus("Entre ton Client ID Google (icône i en haut pour savoir où le trouver)."); return; }
+  if (!clientIdWellFormed(cid)) { gateStatus(CLIENT_ID_FORMAT_MSG); return; }
   var cfg = loadCfg();
   cfg.clientId = cid;
   cfg.keyCleared = false;
@@ -3809,7 +3832,9 @@ function gateInit() {
       silentReconnectAndRefresh();
       return;
     }
-    if (loadCfg().clientId) {
+    if (loadCfg().clientId && !clientIdWellFormed(loadCfg().clientId)) {
+      gateStatus(CLIENT_ID_FORMAT_MSG);
+    } else if (loadCfg().clientId) {
       gateStatus("Reconnexion à ton Google Drive…");
       requestDriveToken(false)
         .then(function () {
