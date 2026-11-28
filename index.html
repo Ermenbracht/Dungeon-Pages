@@ -167,6 +167,11 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .navbtn.active { background: var(--surface-dark); color: #e3c878; }
 .navbtn.off { opacity: 0.4; cursor: default; }
 .navbtn.off:hover { background: transparent; }
+/* Duo nuage / plein écran, dans cet ordre (nuage d'abord, plein
+   écran ensuite) et bien collés l'un à l'autre : aucune marge
+   entre les deux boutons. */
+#nav-cloud { margin-right: 0; }
+#nav-fs { margin-left: 0; }
 /* Les pastilles (nuage, sac) sont ancrées sur l'icône elle-même, pas
    sur le bouton : le bouton peut être large (flex en portrait) ou le
    menu décalé (padding-left fs-x), la pastille reste sur l'icône. */
@@ -181,8 +186,10 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 @media (min-width: 1024px) {
   #mainnav { justify-content: center; gap: 3.5rem; }
   .navbtn { flex: 0 0 auto; padding: 0 0.75rem; margin: 0; }
-  /* Le nuage reste collé au bouton plein écran, pas isolé au bout du menu. */
-  #nav-cloud { margin-left: -3rem; }
+  /* Le duo nuage / plein écran reste collé, pas isolé au bout du
+     menu : le nuage prend l'ancienne place du plein écran, et le
+     plein écran se colle à lui, encore plus près qu'avant. */
+  #nav-fs { margin-left: -3.25rem; }
 }
 /* Tablette : les commandes respirent, rien n'est collé aux bords de l'écran. */
 @media (min-width: 640px) {
@@ -561,9 +568,13 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .legend-eff { font-size: 0.875rem; line-height: 1.625; color: var(--dim); margin: 0; }
 
 /* ---------- Modale Réglages (synchro Drive) ---------- */
-.modal { position: fixed; inset: 0; z-index: 100; background: rgba(8, 6, 4, 0.66); display: none; align-items: flex-start; justify-content: center; padding: 1.2rem 0.8rem; overflow-y: auto; }
+.modal { position: fixed; inset: 0; z-index: 100; background: rgba(8, 6, 4, 0.66); display: none; align-items: center; justify-content: center; padding: 1.2rem 0.8rem; overflow-y: auto; }
 .modal.show { display: flex; }
-.modal .box { border-radius: 0.75rem; max-width: 520px; width: 100%; padding: 1.1rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); color: var(--text); }
+/* Centrée au milieu de la page, verticalement et horizontalement :
+   les marges automatiques centrent la boîte dans les deux axes, et
+   si elle dépasse la hauteur de l'écran, elles tombent à zéro pour
+   qu'elle parte du haut et reste entièrement défilable. */
+.modal .box { margin: auto; border-radius: 0.75rem; max-width: 520px; width: 100%; padding: 1.1rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); color: var(--text); }
 .modal .box h2 { font-family: var(--font-display); margin: 0.1rem 0 0.8rem; font-size: 1.6rem; font-weight: 400; }
 .modal .row { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.7rem; }
 .modal .row input[type="text"], .modal .row input[type="password"] { flex: 1 1 200px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.45rem 0.7rem; }
@@ -920,7 +931,26 @@ function seedSave() {
     sessions: [],
     playCounts: { "03": 1, "37": 1, "69": 1 },
     annotations: {},
+    annotHistory: {},
     updatedAt: new Date().toISOString()
+  };
+}
+/* Trait d'annotation sain, ou null : sert à valider les traits de la
+   pile « refaire » relus depuis la sauvegarde (localStorage ou Drive),
+   pour qu'un historique abîmé ne casse jamais le dessin. */
+function sanitizeStroke(st) {
+  if (!st || typeof st !== "object" || !Array.isArray(st.points) || !st.points.length) return null;
+  var pts = [];
+  for (var i = 0; i < st.points.length; i++) {
+    var p = st.points[i];
+    if (!p || typeof p.x !== "number" || typeof p.y !== "number" || !isFinite(p.x) || !isFinite(p.y)) return null;
+    pts.push({ x: p.x, y: p.y });
+  }
+  return {
+    tool: st.tool === "eraser" ? "eraser" : "pen",
+    color: typeof st.color === "string" ? st.color : "#26221c",
+    width: typeof st.width === "number" && st.width > 0 ? st.width : 0.004,
+    points: pts
   };
 }
 function normalizeSave(s) {
@@ -948,6 +978,33 @@ function normalizeSave(s) {
       if (!/^\d{2}$/.test(k)) return;
       var v = s.annotations[k];
       out.annotations[k] = Array.isArray(v) ? v : (v && Array.isArray(v.strokes) ? v.strokes : []);
+    });
+  }
+  /* Historique annuler/refaire des annotations, sauvegardé avec la
+     partie : il survit aux reloads et à la synchro Drive, sans limite,
+     tant que la partie n'est pas effacée. Forme stockée, par clé
+     « fiche du haut|fiche du bas » : undo = [{ t, i }] où i est la
+     position du trait dans les annotations de sa fiche (le trait lui-
+     même n'est pas recopié) ; redo = [{ t, s }] avec le trait entier,
+     puisqu'il n'est plus dans les annotations. */
+  if (s.annotHistory && typeof s.annotHistory === "object") {
+    Object.keys(s.annotHistory).forEach(function (k) {
+      if (!/^\d{2}\|(\d{2})?$/.test(k)) return;
+      var h = s.annotHistory[k];
+      if (!h || typeof h !== "object") return;
+      var undo = [], redo = [];
+      if (Array.isArray(h.undo)) {
+        h.undo.forEach(function (e) {
+          if (e && (e.t === "A" || e.t === "B") && typeof e.i === "number" && e.i >= 0 && Math.floor(e.i) === e.i) undo.push({ t: e.t, i: e.i });
+        });
+      }
+      if (Array.isArray(h.redo)) {
+        h.redo.forEach(function (e) {
+          var st = e ? sanitizeStroke(e.s) : null;
+          if (e && (e.t === "A" || e.t === "B") && st) redo.push({ t: e.t, s: st });
+        });
+      }
+      if (undo.length || redo.length) out.annotHistory[k] = { undo: undo, redo: redo };
     });
   }
   if (s.updatedAt) out.updatedAt = s.updatedAt;
@@ -1002,7 +1059,15 @@ function startSession(title, kind, heroKey, dungeonKey) {
   return created;
 }
 function deleteSession(id) {
+  var sess = getSession(id);
   save.sessions = save.sessions.filter(function (s) { return s.id !== id; });
+  /* L'historique annuler/refaire fait partie de la partie : il ne
+     disparaît que quand la partie elle-même est effacée. */
+  if (sess) {
+    var hk = annotHistoryKey(sess.heroKey, sess.kind === "mix" ? sess.dungeonKey : null);
+    if (save.annotHistory) delete save.annotHistory[hk];
+    delete annotHistory[hk];
+  }
   if (S.activeSessionId === id) S.activeSessionId = null;
   persist();
 }
@@ -1263,12 +1328,12 @@ function renderNav() {
     + (ip && activeSession() ? '<span class="sac-dot" aria-hidden="true"></span>' : "")
     + '</span><span class="lbl">Sac de dés</span>'
     + "</button>";
+  html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages">'
+    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>';
   if (showFsBtn) {
     html += '<button type="button" class="navbtn fs-only" id="nav-fs" aria-pressed="' + fsState + '" aria-label="Plein écran">'
       + icon(fsState ? "minimize" : "maximize", 18) + "</button>";
   }
-  html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages">'
-    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>';
   nav.innerHTML = html;
   Array.prototype.forEach.call(nav.querySelectorAll("[data-nav]"), function (b) {
     b.addEventListener("click", function () { navTo(b.getAttribute("data-nav")); });
@@ -2076,14 +2141,86 @@ function renderDiceBar() {
 var V = null;
 var annotSaveTimer = null;
 
-/* Historique annuler/rétablir des annotations, gardé HORS de la
-   visionneuse : il survit à la fermeture de la fiche (détour par les
-   Règlements, l'Accueil, etc.) et se réattache à la réouverture, tant
-   que les traits en mémoire sont toujours la fin des annotations de
-   la fiche. Clé : numéro de la fiche du haut + numéro de celle du bas
-   pour un mix, comme les annotations elles-mêmes (save.annotations). */
+/* Historique annuler/rétablir des annotations. Il fait partie de la
+   sauvegarde de la partie (save.annotHistory, écrit à chaque
+   flushAnnotations) : il survit donc à la fermeture de la fiche, au
+   reload de la page et à la reconnexion Drive, sans limite de temps
+   ni de nombre de traits, tant que la partie n'est pas effacée. La
+   copie en mémoire (annotHistory) sert de relais rapide pendant la
+   session d'app ; à l'ouverture d'une fiche, on retombe sur la copie
+   sauvegardée si la mémoire n'a rien. Clé : numéro de la fiche du
+   haut + numéro de celle du bas pour un mix, comme les annotations
+   elles-mêmes (save.annotations). */
 var annotHistory = {};
 function annotHistoryKey(topKey, botKey) { return topKey + "|" + (botKey || ""); }
+/* Piles de la visionneuse -> forme stockée dans la sauvegarde : pour
+   « annuler », la position de chaque trait dans les annotations de sa
+   fiche suffit (pas de copie du trait) ; pour « refaire », le trait
+   entier, puisqu'il n'est plus dans les annotations. */
+function serializeAnnotHistory() {
+  var undo = [];
+  V.undoStack.forEach(function (e) {
+    var arr = e.target === "B" ? V.strokesB : V.strokesA;
+    var i = arr.indexOf(e.stroke);
+    if (i >= 0) undo.push({ t: e.target, i: i });
+  });
+  var redo = V.redoStack.map(function (e) { return { t: e.target, s: e.stroke }; });
+  return { undo: undo, redo: redo };
+}
+function writeAnnotHistoryToSave() {
+  if (!V || !V.histKey) return;
+  if (!save.annotHistory) save.annotHistory = {};
+  var ser = serializeAnnotHistory();
+  if (ser.undo.length || ser.redo.length) save.annotHistory[V.histKey] = ser;
+  else delete save.annotHistory[V.histKey];
+}
+/* Historique relu depuis la sauvegarde : on rattache chaque entrée
+   « annuler » au trait correspondant des annotations, seulement si
+   les positions forment exactement la fin des traits de chaque fiche
+   (sinon l'historique ne correspond plus au dessin : on l'ignore,
+   sans rien casser). */
+function restoreSavedAnnotHistory(key, strokesA, strokesB) {
+  var h = save.annotHistory && save.annotHistory[key];
+  if (!h || !Array.isArray(h.undo) || !Array.isArray(h.redo)) return null;
+  function tailOk(entries, target, arr) {
+    var idx = [];
+    entries.forEach(function (e) { if (e.t === target) idx.push(e.i); });
+    if (idx.length > arr.length) return false;
+    for (var j = 0; j < idx.length; j++) {
+      if (idx[j] !== arr.length - idx.length + j) return false;
+    }
+    return true;
+  }
+  if (!tailOk(h.undo, "A", strokesA) || !tailOk(h.undo, "B", strokesB)) return null;
+  var undo = h.undo.map(function (e) {
+    return { target: e.t, stroke: e.t === "B" ? strokesB[e.i] : strokesA[e.i] };
+  });
+  var redo = [];
+  for (var i = 0; i < h.redo.length; i++) {
+    var st = sanitizeStroke(h.redo[i].s);
+    if (!st) return null;
+    redo.push({ target: h.redo[i].t, stroke: st });
+  }
+  return { undo: undo, redo: redo };
+}
+/* Aucun historique, mais des traits déjà là : c'est le cas des
+   fiches dessinées avant que l'historique soit sauvegardé (leurs
+   traits sont dans les annotations, mais save.annotHistory n'a
+   rien pour elles). On reconstruit la pile « annuler » à partir
+   de ces traits, dans leur ordre, pour que le back puisse les
+   enlever un par un après un reload, et le forward les remettre,
+   exactement comme des traits nouveaux. Pour un mix, l'ordre
+   entre les deux fiches n'est pas connu : on met les traits de
+   la fiche du haut puis ceux du bas, en gardant l'ordre à
+   l'intérieur de chaque fiche, ce qui suffit (annuler enlève
+   toujours le dernier trait de la fiche concernée). */
+function rebuildAnnotHistoryFromStrokes(strokesA, strokesB) {
+  var undo = [];
+  (strokesA || []).forEach(function (s) { if (s) undo.push({ target: "A", stroke: s }); });
+  (strokesB || []).forEach(function (s) { if (s) undo.push({ target: "B", stroke: s }); });
+  if (!undo.length) return null;
+  return { undo: undo, redo: [] };
+}
 function restoreAnnotHistory(key, strokesA, strokesB) {
   var h = annotHistory[key];
   if (!h) return null;
@@ -2135,7 +2272,23 @@ function buildViewer() {
     ro: null
   };
   V.histKey = annotHistoryKey(V.topKey, V.botKey);
-  var hist = restoreAnnotHistory(V.histKey, V.strokesA, V.strokesB);
+  var hist = restoreAnnotHistory(V.histKey, V.strokesA, V.strokesB)
+    || restoreSavedAnnotHistory(V.histKey, V.strokesA, V.strokesB);
+  if (!hist) {
+    /* Ni la mémoire ni la sauvegarde n'ont d'historique pour
+       cette fiche : si elle a quand même des traits sauvegardés,
+       ce sont des traits d'avant l'historique. On reconstruit la
+       pile « annuler » à partir d'eux (et on la garde en mémoire,
+       pour que la restauration normale la retrouve ensuite). */
+    var memH = annotHistory[V.histKey];
+    var memEmpty = !memH || (!((memH.undo || []).length) && !((memH.redo || []).length));
+    var savedH = save.annotHistory && save.annotHistory[V.histKey];
+    var savedEmpty = !savedH || (!((savedH.undo || []).length) && !((savedH.redo || []).length));
+    if (memEmpty && savedEmpty) {
+      hist = rebuildAnnotHistoryFromStrokes(V.strokesA, V.strokesB);
+      if (hist) annotHistory[V.histKey] = { undo: hist.undo.slice(), redo: hist.redo.slice() };
+    }
+  }
   if (hist) { V.undoStack = hist.undo.slice(); V.redoStack = hist.redo.slice(); }
 
   var content;
@@ -2198,6 +2351,9 @@ function buildViewer() {
 }
 function teardownViewer() {
   if (V) {
+    /* Traits ou historique pas encore écrits : on sauvegarde tout
+       (annotations + annuler/refaire) avant de quitter la fiche. */
+    if (V.dirty) flushAnnotations();
     if (V.histKey) annotHistory[V.histKey] = { undo: V.undoStack.slice(), redo: V.redoStack.slice() };
     if (V.ro) V.ro.disconnect();
   }
@@ -2284,8 +2440,17 @@ function flushAnnotations() {
   V.dirty = false;
   save.annotations[V.topKey] = V.strokesA;
   if (V.isMix && V.botKey) save.annotations[V.botKey] = V.strokesB;
+  /* L'historique annuler/refaire part dans la même sauvegarde que
+     les traits : après un reload ou une reconnexion, le back enlève
+     le dernier trait et le forward le remet, comme avant. */
+  writeAnnotHistoryToSave();
   persist();
 }
+/* Reload ou fermeture de l'onglet pendant une partie : on écrit tout
+   de suite ce qui attendait le délai habituel, traits et historique,
+   pour que rien ne se perde entre le dernier trait et le reload. */
+window.addEventListener("pagehide", function () { flushAnnotations(); });
+document.addEventListener("visibilitychange", function () { if (document.hidden) flushAnnotations(); });
 function viewerPoint(clientX, clientY) {
   var wrap = el("vwrap");
   var rect = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
@@ -2339,9 +2504,19 @@ function onViewerPointerDown(e) {
      pastille annuler/refaire flottante se cache : sa position ne
      correspondrait plus à l'endroit où on a écrit. */
   hideFloatUndo();
-  var isDrawPointer = V.started && (V.drawMode === "crayon"
-    ? e.pointerType === "pen"
-    : e.pointerType === "mouse" && e.button === 0);
+  /* Sélecteur Crayon/Souris : en mode Crayon, seul le Pencil
+     (pointerType « pen ») écrit, le doigt (« touch ») tombe dans
+     la branche tactile plus bas et sert à déplacer et zoomer la
+     feuille. En mode Souris, la souris (bouton gauche) ET le
+     doigt écrivent tous les deux : un pointeur tactile y commence
+     donc un trait comme la souris, sans passer par le déplacement
+     ni le pincement, et le Pencil y écrit aussi. */
+  var isDrawPointer = false;
+  if (V.started) {
+    if (V.drawMode === "crayon") isDrawPointer = e.pointerType === "pen";
+    else isDrawPointer = e.pointerType === "touch" || e.pointerType === "pen"
+      || (e.pointerType === "mouse" && e.button === 0);
+  }
   if (isDrawPointer) {
     if (V.current) return;
     e.preventDefault();
@@ -2653,8 +2828,8 @@ function renderViewerTools() {
   if (!t || !V) return;
   var html = '<button type="button" class="vf-x" id="vt-close" aria-label="Fermer la fiche">' + icon("x", 17) + "</button>"
     + '<div class="mode-group" role="group" aria-label="Mode de dessin">'
-    + '<button type="button" class="mode-btn' + (V.drawMode === "crayon" ? " on" : "") + '" id="vt-crayon" aria-label="Mode crayon : seul le Pencil écrit" aria-pressed="' + (V.drawMode === "crayon") + '">' + icon("pencil", 16) + "</button>"
-    + '<button type="button" class="mode-btn' + (V.drawMode === "souris" ? " on" : "") + '" id="vt-souris" aria-label="Mode souris : la souris ou le trackpad dessine" aria-pressed="' + (V.drawMode === "souris") + '">' + icon("mouse", 16) + "</button>"
+    + '<button type="button" class="mode-btn' + (V.drawMode === "crayon" ? " on" : "") + '" id="vt-crayon" aria-label="Mode crayon : seul le Pencil écrit, le doigt déplace et zoome" aria-pressed="' + (V.drawMode === "crayon") + '">' + icon("pencil", 16) + "</button>"
+    + '<button type="button" class="mode-btn' + (V.drawMode === "souris" ? " on" : "") + '" id="vt-souris" aria-label="Mode souris : la souris et le doigt écrivent" aria-pressed="' + (V.drawMode === "souris") + '">' + icon("mouse", 16) + "</button>"
     + "</div>"
     + '<div class="vf-spacer" aria-hidden="true"></div>';
   if (V.tool === "eraser") {
