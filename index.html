@@ -2087,6 +2087,7 @@ function buildViewer() {
     wrapWidth: null, size: { w: 0, h: 0 },
     current: null, currentTarget: "A", drawingPointer: null,
     touchPointers: new Map(), pan: null, pinch: null, dirty: false,
+    baseWidth: null, lastTap: null, tapInfo: null,
     ro: null
   };
   V.histKey = annotHistoryKey(V.topKey, V.botKey);
@@ -2123,6 +2124,9 @@ function buildViewer() {
   wrap.addEventListener("pointercancel", onViewerPointerEnd);
   V.ro = new ResizeObserver(function () {
     if (!V) return;
+    /* Largeur « 100 % » de la fiche : celle affichée en entrant dans la
+       section, sans zoom. Le dézoom ne descend jamais en dessous. */
+    if (V.wrapWidth == null && wrap.clientWidth) V.baseWidth = wrap.clientWidth;
     V.size = { w: wrap.clientWidth, h: wrap.clientHeight };
     sizeInkCanvas();
     redrawInk();
@@ -2233,6 +2237,18 @@ function viewerPoint(clientX, clientY) {
   var fy = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
   return { x: fx, y: V.regionTop + fy * V.regionFrac };
 }
+/* Double tap : retour à la fiche ajustée à l'écran (100 %), position
+   de départ. On retire la largeur imposée par le pincement pour
+   revenir à la largeur de base de la feuille. */
+function resetSheetZoom() {
+  if (!V) return;
+  var wrap = el("vwrap"), sc = el("vscroll");
+  if (!wrap) return;
+  V.wrapWidth = null;
+  wrap.style.width = "";
+  wrap.style.maxWidth = "";
+  if (sc) { sc.scrollLeft = 0; sc.scrollTop = 0; }
+}
 function onViewerPointerDown(e) {
   if (!V) return;
   var wrap = el("vwrap");
@@ -2257,8 +2273,21 @@ function onViewerPointerDown(e) {
     try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
     V.touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (V.touchPointers.size === 1) {
+      if (V.wrapWidth == null && wrap.clientWidth) V.baseWidth = wrap.clientWidth;
+      /* Double tap : la feuille revient en plein écran, ajustée à
+         l'écran (100 %), comme dans une appli photo. */
+      if (V.lastTap && Date.now() - V.lastTap.t <= 350
+          && Math.hypot(e.clientX - V.lastTap.x, e.clientY - V.lastTap.y) <= 56) {
+        V.lastTap = null;
+        V.tapInfo = { x: e.clientX, y: e.clientY, t: Date.now(), moved: true, pinched: true };
+        V.pan = null;
+        resetSheetZoom();
+        return;
+      }
+      V.tapInfo = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false, pinched: false };
       V.pan = { x: e.clientX, y: e.clientY };
     } else if (V.touchPointers.size === 2) {
+      if (V.tapInfo) V.tapInfo.pinched = true;
       var pts2 = Array.from(V.touchPointers.values());
       var midX = (pts2[0].x + pts2[1].x) / 2, midY = (pts2[0].y + pts2[1].y) / 2;
       var wrect = wrap.getBoundingClientRect();
@@ -2293,19 +2322,26 @@ function onViewerPointerMove(e) {
       if (V.pinch.startDist > 0) {
         var dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         var next = V.pinch.startWidth * dist / V.pinch.startDist;
-        V.wrapWidth = Math.min(sc.clientWidth * 4, Math.max(sc.clientWidth * 0.6, next));
+        /* Dézoom bloqué à 100 % : jamais plus petit que la fiche
+           telle qu'elle s'affiche en entrant dans la section. */
+        var baseW = V.baseWidth || V.pinch.startWidth;
+        V.wrapWidth = Math.min(sc.clientWidth * 4, Math.max(baseW, next));
         var wrap = el("vwrap");
         wrap.style.width = V.wrapWidth + "px";
         wrap.style.maxWidth = "none";
-        /* Ancrage : le point de la feuille qui était sous les doigts
-           y reste, en recadrant le défilement de la zone. La feuille
-           se déplace ensuite au doigt dans la zone (scrollLeft/Top). */
+        /* Ancrage : le point de la feuille sous le milieu des deux
+           doigts y reste pendant TOUT le geste. Quand les doigts se
+           déplacent, le milieu bouge et la feuille le suit dans tous
+           les sens en même temps qu'elle zoome, comme une photo : on
+           décale le défilement de l'écart entre ce point, une fois la
+           nouvelle largeur appliquée, et le milieu actuel des doigts. */
         var midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
         var nr = wrap.getBoundingClientRect();
-        sc.scrollLeft += (midX - nr.left) - V.pinch.fx * nr.width;
-        sc.scrollTop += (midY - nr.top) - V.pinch.fy * nr.height;
+        sc.scrollLeft += (nr.left + V.pinch.fx * nr.width) - midX;
+        sc.scrollTop += (nr.top + V.pinch.fy * nr.height) - midY;
       }
     } else if (V.pan && sc) {
+      if (V.tapInfo && Math.hypot(e.clientX - V.tapInfo.x, e.clientY - V.tapInfo.y) > 14) V.tapInfo.moved = true;
       sc.scrollLeft -= e.clientX - V.pan.x;
       sc.scrollTop -= e.clientY - V.pan.y;
       V.pan = { x: e.clientX, y: e.clientY };
@@ -2331,7 +2367,16 @@ function onViewerPointerEnd(e) {
   if (e.pointerType === "touch") {
     V.touchPointers.delete(e.pointerId);
     if (V.touchPointers.size < 2) V.pinch = null;
-    if (V.touchPointers.size === 0) V.pan = null;
+    if (V.touchPointers.size === 0) {
+      V.pan = null;
+      /* Un tap bref, sans déplacement ni pincement, mémorisé pour
+         reconnaître le double tap qui suit. */
+      if (V.tapInfo) {
+        V.lastTap = (!V.tapInfo.moved && !V.tapInfo.pinched && Date.now() - V.tapInfo.t < 400)
+          ? { x: V.tapInfo.x, y: V.tapInfo.y, t: Date.now() } : null;
+        V.tapInfo = null;
+      }
+    }
     else {
       var remaining = Array.from(V.touchPointers.values())[0];
       if (remaining) V.pan = { x: remaining.x, y: remaining.y };
