@@ -108,7 +108,7 @@ input, select { font: inherit; }
 
 /* ---------- Menu du haut ---------- */
 .navbar-wrap { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border-dark); background: var(--bg); padding-top: env(safe-area-inset-top, 0px); }
-#mainnav { display: flex; align-items: center; width: 100%; height: 2.75rem; }
+#mainnav { display: flex; align-items: center; width: 100%; height: 2.75rem; padding: 0 0.75rem; box-sizing: border-box; }
 
 /* ---------- Mode appareil (Réglages : Tablette / Ordinateur) ---------- */
 :root { --nav-h: 2.75rem; }
@@ -181,7 +181,21 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 @media (min-width: 1024px) {
   #mainnav { justify-content: center; gap: 3.5rem; }
   .navbtn { flex: 0 0 auto; padding: 0 0.75rem; margin: 0; }
+  /* Le nuage reste collé au bouton plein écran, pas isolé au bout du menu. */
+  #nav-cloud { margin-left: -3rem; }
 }
+/* Tablette : les commandes respirent, rien n'est collé aux bords de l'écran. */
+@media (min-width: 640px) {
+  #mainnav { padding: 0 1.25rem; }
+  .mainwrap { padding: 0 1.5rem 2.5rem; }
+  .previewbar { padding: 0.75rem 1.5rem; }
+  .dicebar-in { padding: 0.375rem 1.5rem; }
+  .viewer-scroll { padding: 0.75rem 1.25rem 0; }
+  .viewer-footer { padding: 1.25rem 1.5rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
+  .undo-wrap { left: 1.5rem; }
+}
+body.appareil-tablette #mainnav { padding: 0 1.25rem; }
+body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 
 /* ---------- Boutons génériques ---------- */
 .btn-accent {
@@ -321,7 +335,7 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 /* ---------- Fiche ouverte ---------- */
 .selwrap { display: flex; flex-direction: column; height: calc(100dvh - 2.75rem - env(safe-area-inset-top, 0px)); }
 .selmain { min-height: 0; flex: 1; display: flex; }
-.previewbar { display: flex; flex-shrink: 0; flex-wrap: nowrap; align-items: center; column-gap: 1rem; row-gap: 0.875rem; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); padding: 0.75rem 1rem; }
+.previewbar { display: flex; flex-shrink: 0; flex-wrap: nowrap; align-items: center; column-gap: 1rem; row-gap: 0.875rem; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); padding: 0.75rem 1.25rem; }
 .pv-x { height: 2.75rem; width: 2.75rem; min-height: 2.75rem; min-width: 2.75rem; max-height: 2.75rem; max-width: 2.75rem; aspect-ratio: 1 / 1; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: var(--bg); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: background-color 0.15s; }
 .pv-x:hover { background: rgba(255, 255, 255, 0.1); }
 .pv-groups { display: flex; min-width: 0; flex: 1; flex-wrap: nowrap; align-items: center; column-gap: 0.75rem; row-gap: 0.875rem; }
@@ -392,7 +406,7 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 
 /* ---------- Barre de dés ---------- */
 .dicebar { flex-shrink: 0; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); }
-.dicebar-in { margin: 0 auto; display: flex; width: 100%; max-width: 876px; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; }
+.dicebar-in { margin: 0 auto; display: flex; width: 100%; max-width: 876px; align-items: center; gap: 0.5rem; padding: 0.375rem 1rem; box-sizing: border-box; }
 .reroll-btn { height: 2.25rem; width: 2.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.5rem; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; transition: filter 0.15s; padding: 0; }
 .reroll-btn:not(:disabled):hover { filter: brightness(1.25); }
 .reroll-btn:disabled { opacity: 0.4; }
@@ -421,7 +435,7 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 /* ---------- Visionneuse ---------- */
 .viewer-root { display: flex; height: 100%; flex-direction: column; flex: 1; min-width: 0; }
 .viewer-zone { position: relative; flex: 1; min-height: 0; }
-.viewer-scroll { position: absolute; inset: 0; overflow: auto; padding: 0.75rem 0.5rem 0; touch-action: none; }
+.viewer-scroll { position: absolute; inset: 0; overflow: auto; padding: 0.75rem 1rem 0; touch-action: none; }
 .viewer-scroll.preview { padding-bottom: 0.75rem; }
 .sheet-wrap { position: relative; margin: 0 auto; width: 100%; max-width: 860px; user-select: none; -webkit-user-select: none; overflow: hidden; border-radius: 0.75rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6); touch-action: none; background: #fff; }
 .sheet-wrap img { -webkit-user-drag: none; }
@@ -433,19 +447,17 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .half-bottom img { position: absolute; bottom: 0; display: block; width: 100%; }
 .cut-dash { position: absolute; left: 0; width: 100%; border-top: 2px dashed rgba(0, 0, 0, 0.5); top: 36%; }
 #vcanvas { position: absolute; inset: 0; pointer-events: none; }
-.undo-wrap { position: absolute; bottom: 1rem; left: 0.75rem; z-index: 10; display: flex; gap: 0.5rem; }
+.undo-wrap { position: absolute; bottom: 1rem; left: 1.25rem; z-index: 10; display: flex; gap: 0.5rem; }
 .undo-btn { display: flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; border-radius: 9999px; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 20px 25px -5px rgba(0, 0, 0, 0.45); border: none; padding: 0; transition: filter 0.15s; }
 .undo-btn:not(:disabled):hover { filter: brightness(1.25); }
 .undo-btn:disabled { opacity: 0.5; }
 .undo-btn.on { background: var(--gold); color: #241d12; }
-.zoom-wrap { position: absolute; bottom: 1rem; right: 0.75rem; z-index: 10; display: none; gap: 0.5rem; }
-body.appareil-ordinateur .zoom-wrap { display: flex; }
+
 .float-undo { position: absolute; z-index: 11; display: flex; gap: 0.375rem; pointer-events: auto; }
 .float-undo[hidden] { display: none; }
 .float-undo .undo-btn { height: 2.25rem; width: 2.25rem; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 10px 15px -3px rgba(0, 0, 0, 0.45); }
-.sheet-wrap.hand-on { cursor: grab; }
-.sheet-wrap.hand-on:active { cursor: grabbing; }
-.viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 1.25rem 0.75rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
+
+.viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 1.25rem 1.25rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
 .vf-in { margin: 0 auto; display: flex; max-width: 860px; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
 .vf-x { height: 2.25rem; width: 2.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.375rem; background: var(--surface-dark); color: var(--text-on-dark); border: none; padding: 0; transition: filter 0.15s; }
 .vf-x:hover { filter: brightness(1.25); }
@@ -1255,7 +1267,7 @@ function renderNav() {
     html += '<button type="button" class="navbtn fs-only" id="nav-fs" aria-pressed="' + fsState + '" aria-label="Plein écran">'
       + icon(fsState ? "minimize" : "maximize", 18) + "</button>";
   }
-  html += '<button type="button" class="navbtn" id="nav-cloud" aria-label="Réglages">'
+  html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages">'
     + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>';
   nav.innerHTML = html;
   Array.prototype.forEach.call(nav.querySelectorAll("[data-nav]"), function (b) {
@@ -2120,7 +2132,6 @@ function buildViewer() {
     current: null, currentTarget: "A", drawingPointer: null,
     touchPointers: new Map(), pan: null, pinch: null, dirty: false,
     baseWidth: null, lastTap: null, tapInfo: null,
-    handMode: false, mousePan: null,
     ro: null
   };
   V.histKey = annotHistoryKey(V.topKey, V.botKey);
@@ -2148,9 +2159,7 @@ function buildViewer() {
       + '<button type="button" class="undo-btn" id="v-redo" aria-label="Refaire le trait annulé">' + icon("chevR", 22) + "</button></div>" : "")
     + (started ? '<div class="float-undo" id="v-fundo" hidden><button type="button" class="undo-btn" id="v-fundo-btn" aria-label="Annuler le dernier trait">' + icon("chevL", 18) + '</button>'
       + '<button type="button" class="undo-btn" id="v-fredo-btn" aria-label="Refaire le trait annulé">' + icon("chevR", 18) + "</button></div>" : "")
-    + (started ? '<div class="zoom-wrap"><button type="button" class="undo-btn" id="v-hand" aria-label="Main : déplacer la fiche en la glissant" aria-pressed="false">' + icon("hand", 22) + '</button>'
-      + '<button type="button" class="undo-btn" id="v-zout" aria-label="Dézoomer la fiche">' + icon("minus", 22) + '</button>'
-      + '<button type="button" class="undo-btn" id="v-zin" aria-label="Zoomer la fiche">' + icon("plus", 22) + "</button></div>" : "")
+
     + "</div>"
     + (started ? '<footer class="viewer-footer"><div class="vf-in" id="vtools"></div></footer>' : "")
     + "</div>";
@@ -2164,7 +2173,7 @@ function buildViewer() {
     if (!V) return;
     /* Largeur « 100 % » de la fiche : celle où TOUTE sa hauteur tient
        dans la zone visible d'un coup. Le dézoom ne descend jamais en
-       dessous, au pincement comme aux boutons + et −. */
+       dessous, au pincement. */
     var bw = sheetBaseWidth();
     if (bw) V.baseWidth = bw;
     if (V.wrapWidth == null) applyWrapWidth();
@@ -2172,7 +2181,6 @@ function buildViewer() {
     V.size = { w: wrap.clientWidth, h: wrap.clientHeight };
     sizeInkCanvas();
     redrawInk();
-    updateZoomBtns();
   });
   V.ro.observe(wrap);
   var scObs = el("vscroll");
@@ -2184,12 +2192,8 @@ function buildViewer() {
     el("v-fredo-btn").addEventListener("click", viewerRedo);
     var scHide = el("vscroll");
     if (scHide) scHide.addEventListener("scroll", hideFloatUndo, { passive: true });
-    el("v-hand").addEventListener("click", toggleHandMode);
-    el("v-zin").addEventListener("click", function () { sheetZoomStep(1.25); });
-    el("v-zout").addEventListener("click", function () { sheetZoomStep(0.8); });
     renderViewerTools();
     updateUndoBtns();
-    updateZoomBtns();
   }
 }
 function teardownViewer() {
@@ -2327,53 +2331,6 @@ function resetSheetZoom() {
   applyWrapWidth();
   hideFloatUndo();
   if (sc) { sc.scrollLeft = 0; sc.scrollTop = 0; }
-  updateZoomBtns();
-}
-/* Mode Ordinateur, bas à droite de la fiche (miroir des boutons
-   annuler/refaire en bas à gauche) : main pour glisser la fiche,
-   + et − pour zoomer par petits pas. Le dézoom ne descend jamais
-   sous le 100 % de base, comme le pincement tactile. */
-function updateZoomBtns() {
-  var zin = el("v-zin"), zout = el("v-zout");
-  if (!zin || !zout || !V) return;
-  var wrap = el("vwrap"), sc = el("vscroll");
-  if (!wrap) return;
-  var bw = sheetBaseWidth();
-  if (bw) V.baseWidth = bw;
-  var baseW = V.baseWidth || wrap.clientWidth;
-  var curW = V.wrapWidth != null ? V.wrapWidth : wrap.clientWidth;
-  zout.disabled = !(curW > baseW + 0.5);
-  zin.disabled = !!(sc && curW >= sc.clientWidth * 4 - 0.5);
-}
-function sheetZoomStep(factor) {
-  if (!V) return;
-  var wrap = el("vwrap"), sc = el("vscroll");
-  if (!wrap || !sc) return;
-  hideFloatUndo();
-  var bw = sheetBaseWidth();
-  if (bw) V.baseWidth = bw;
-  var baseW = V.baseWidth || wrap.clientWidth;
-  var curW = V.wrapWidth != null ? V.wrapWidth : wrap.clientWidth;
-  var next = Math.min(sc.clientWidth * 4, Math.max(baseW, curW * factor));
-  if (next <= baseW + 0.5) { resetSheetZoom(); return; }
-  /* Le centre de la zone visible reste au même point de la feuille. */
-  var wr = wrap.getBoundingClientRect(), sr = sc.getBoundingClientRect();
-  var fx = wr.width ? (sr.left + sr.width / 2 - wr.left) / wr.width : 0.5;
-  var fy = wr.height ? (sr.top + sr.height / 2 - wr.top) / wr.height : 0.5;
-  V.wrapWidth = next;
-  wrap.style.width = next + "px";
-  wrap.style.maxWidth = "none";
-  var nr = wrap.getBoundingClientRect();
-  sc.scrollLeft += (nr.left + fx * nr.width) - (sr.left + sr.width / 2);
-  sc.scrollTop += (nr.top + fy * nr.height) - (sr.top + sr.height / 2);
-  updateZoomBtns();
-}
-function toggleHandMode() {
-  if (!V) return;
-  V.handMode = !V.handMode;
-  var b = el("v-hand"), wrap = el("vwrap");
-  if (b) { b.classList.toggle("on", V.handMode); b.setAttribute("aria-pressed", String(V.handMode)); }
-  if (wrap) wrap.classList.toggle("hand-on", V.handMode);
 }
 function onViewerPointerDown(e) {
   if (!V) return;
@@ -2382,14 +2339,6 @@ function onViewerPointerDown(e) {
      pastille annuler/refaire flottante se cache : sa position ne
      correspondrait plus à l'endroit où on a écrit. */
   hideFloatUndo();
-  /* Outil main (mode Ordinateur) : la souris glisse la fiche au lieu
-     de dessiner, tant que le bouton main est actif. */
-  if (V.handMode && e.pointerType === "mouse" && e.button === 0) {
-    e.preventDefault();
-    try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
-    V.mousePan = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    return;
-  }
   var isDrawPointer = V.started && (V.drawMode === "crayon"
     ? e.pointerType === "pen"
     : e.pointerType === "mouse" && e.button === 0);
@@ -2453,15 +2402,6 @@ function onViewerPointerMove(e) {
     redrawInk();
     return;
   }
-  if (V.mousePan && e.pointerId === V.mousePan.id) {
-    var scp = el("vscroll");
-    if (scp) {
-      scp.scrollLeft -= e.clientX - V.mousePan.x;
-      scp.scrollTop -= e.clientY - V.mousePan.y;
-    }
-    V.mousePan = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    return;
-  }
   if (e.pointerType === "touch" && V.touchPointers.has(e.pointerId)) {
     V.touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     var sc = el("vscroll");
@@ -2513,7 +2453,6 @@ function endViewerStroke() {
 function onViewerPointerEnd(e) {
   if (!V) return;
   if (e.pointerId === V.drawingPointer) { endViewerStroke(); return; }
-  if (V.mousePan && e.pointerId === V.mousePan.id) { V.mousePan = null; return; }
   if (e.pointerType === "touch") {
     V.touchPointers.delete(e.pointerId);
     if (V.touchPointers.size < 2) V.pinch = null;
@@ -2623,29 +2562,44 @@ function updateUndoBtns() {
   }
 }
 /* Petite pastille annuler/refaire flottante (en plus des boutons du
-   bas, qui restent) : elle apparaît juste au-dessus de l'endroit où
-   le crayon vient d'écrire, à la fin de chaque trait, pour pouvoir
-   annuler ou refaire sans descendre en bas de l'écran. */
+   bas, qui restent) : elle apparaît à la fin de chaque trait, pour
+   pouvoir annuler ou refaire sans descendre en bas de l'écran. Elle
+   se place au-dessus du trait ENTIER (sa boîte englobante, pas juste
+   son dernier point), centrée sur lui et avec une bonne distance,
+   pour ne jamais chevaucher ce qui vient d'être dessiné ; si le haut
+   de la zone est trop proche, elle passe sous le trait, à la même
+   distance. */
 function showFloatUndo(stroke) {
   var pill = el("v-fundo"), wrap = el("vwrap");
   if (!pill || !wrap || !V || !stroke || !stroke.points.length) return;
   var zone = wrap.closest(".viewer-zone");
   if (!zone) return;
-  var p = stroke.points[stroke.points.length - 1];
   var wr = wrap.getBoundingClientRect(), zr = zone.getBoundingClientRect();
   if (!wr.width || !wr.height) return;
-  var fy = (p.y - V.regionTop) / V.regionFrac;
-  var zx = wr.left + p.x * wr.width - zr.left;
-  var zy = wr.top + fy * wr.height - zr.top;
+  var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  stroke.points.forEach(function (pt) {
+    var fy = (pt.y - V.regionTop) / V.regionFrac;
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (fy < minY) minY = fy;
+    if (fy > maxY) maxY = fy;
+  });
+  var cx = wr.left + ((minX + maxX) / 2) * wr.width - zr.left;
+  var topY = wr.top + minY * wr.height - zr.top;
+  var botY = wr.top + maxY * wr.height - zr.top;
   pill.hidden = false;
   var pw = pill.offsetWidth || 92, ph = pill.offsetHeight || 36;
-  zx = Math.min(Math.max(zx, pw / 2 + 6), Math.max(pw / 2 + 6, zr.width - pw / 2 - 6));
-  pill.style.left = zx + "px";
-  if (zy - 12 - ph >= 4) {
-    pill.style.top = (zy - 12) + "px";
+  var GAP = 22;
+  cx = Math.min(Math.max(cx, pw / 2 + 6), Math.max(pw / 2 + 6, zr.width - pw / 2 - 6));
+  pill.style.left = cx + "px";
+  if (topY - GAP - ph >= 4) {
+    pill.style.top = (topY - GAP) + "px";
     pill.style.transform = "translate(-50%, -100%)";
+  } else if (botY + GAP + ph <= zr.height - 4) {
+    pill.style.top = (botY + GAP) + "px";
+    pill.style.transform = "translate(-50%, 0)";
   } else {
-    pill.style.top = (zy + 12) + "px";
+    pill.style.top = "4px";
     pill.style.transform = "translate(-50%, 0)";
   }
 }
