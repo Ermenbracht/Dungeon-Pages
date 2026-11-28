@@ -98,6 +98,30 @@ input, select { font: inherit; }
 /* ---------- Menu du haut ---------- */
 .navbar-wrap { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border-dark); background: var(--bg); padding-top: env(safe-area-inset-top, 0px); }
 #mainnav { display: flex; align-items: center; width: 100%; height: 2.75rem; }
+
+/* ---------- Mode appareil (Réglages : Tablette / Ordinateur) ---------- */
+:root { --nav-h: 2.75rem; }
+/* Mode tablette : TOUT le contenu de l'app descend sous le flou iOS
+   du haut de l'écran, d'exactement la hauteur du menu du haut
+   (--nav-h, mesurée en JS sur le menu réel, au pixel près).
+   Décalage global : page, menu, modales, sac de dés, légende, aide. */
+body.appareil-tablette { padding-top: var(--nav-h); background: var(--bg); }
+body.appareil-tablette .navbar-wrap { top: var(--nav-h); }
+body.appareil-tablette .modal { padding-top: calc(1.2rem + var(--nav-h)); }
+body.appareil-tablette .bag-dialog,
+body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + var(--nav-h)); max-height: calc(100dvh - 1.5rem - var(--nav-h)); }
+/* Sélecteur d'appareil et thèmes des dés dans Réglages */
+.mode-switch { display: flex; gap: 0.55rem; }
+.mode-switch button { flex: 1; }
+.modal .mode-switch button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.set-h { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; margin: 0.9rem 0 0.35rem; color: var(--text); }
+.set-sub { font-size: 0.9rem; color: var(--dim); margin: 0 0 0.5rem; }
+.set-theme-row { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.6rem; }
+.set-theme-lbl { font-size: 0.85rem; font-weight: 600; color: var(--dim); }
+.modal button.minidie { padding: 0; border: none; }
+/* Crochet de la ligne active dans les menus déroulants de l'aperçu */
+.pv-dd-row.cur { box-shadow: inset 0 0 0 1px rgba(227, 200, 120, 0.45); }
+.pv-dd-check { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 0.875rem; color: #e3c878; }
 .navbtn {
   flex: 1 1 0; height: 2.25rem; margin: 0 0.25rem; padding: 0 0.125rem;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
@@ -557,6 +581,15 @@ input, select { font: inherit; }
       <span class="status">Dossier des fiches : <b id="drive-fiches-folder-name">non détecté</b></span>
       <button id="btn-drive-detect">Relancer la détection</button>
     </div>
+    <h3 class="set-h">Appareil</h3>
+    <div class="row mode-switch" role="group" aria-label="Type d'appareil">
+      <button type="button" id="mode-tablette" aria-pressed="false">Tablette</button>
+      <button type="button" id="mode-ordinateur" aria-pressed="false">Ordinateur</button>
+    </div>
+    <h3 class="set-h">Thèmes des dés</h3>
+    <p class="set-sub" id="themes-sub"></p>
+    <div class="set-theme-row"><span class="set-theme-lbl">Bons dés</span><div class="minidie-group" id="set-good-styles"></div></div>
+    <div class="set-theme-row"><span class="set-theme-lbl">Dés maléfiques</span><div class="minidie-group" id="set-evil-styles"></div></div>
     <div class="row">
       <button id="btn-export">Exporter</button>
       <button id="btn-import">Importer</button>
@@ -631,7 +664,13 @@ var GOOD_DICE_STYLES = [
   { id: "neige", label: "Neige", face: "linear-gradient(135deg, #ffffff 0%, #dde5ea 100%)", pip: "#22303c", ring: "#aebfca" },
   { id: "sable-dore", label: "Sable doré", face: "linear-gradient(135deg, #f3dfae 0%, #dbb96e 100%)", pip: "#3a2a10", ring: "#b08d3e" },
   { id: "menthe", label: "Menthe pâle", face: "linear-gradient(135deg, #e3f0dd 0%, #b3cfa8 100%)", pip: "#1e3319", ring: "#7fae72" },
-  { id: "quartz-rose", label: "Quartz rose", face: "linear-gradient(135deg, #f7e3e0 0%, #e3b7b0 100%)", pip: "#402222", ring: "#bd857d" }
+  { id: "quartz-rose", label: "Quartz rose", face: "linear-gradient(135deg, #f7e3e0 0%, #e3b7b0 100%)", pip: "#402222", ring: "#bd857d" },
+  { id: "perle", label: "Perle", face: "linear-gradient(135deg, #fbf7ee 0%, #e3dcc9 60%, #f3ecdc 100%)", pip: "#4a4234", ring: "#c4b998" },
+  { id: "celeste", label: "Céleste", face: "linear-gradient(135deg, #e8f1f8 0%, #b9d2e6 100%)", pip: "#1d3448", ring: "#8fb0c9" },
+  { id: "opale", label: "Opale", face: "linear-gradient(135deg, #f4eef8 0%, #d9cdea 55%, #cfe4dd 100%)", pip: "#3c3350", ring: "#b3a4cc" },
+  { id: "champagne", label: "Champagne", face: "linear-gradient(135deg, #faf0d7 0%, #ecd9a4 100%)", pip: "#4d3a14", ring: "#c9ab63" },
+  { id: "lavande", label: "Lavande", face: "linear-gradient(135deg, #efe9f7 0%, #cdbde6 100%)", pip: "#372a52", ring: "#a68fc7" },
+  { id: "turquoise-pale", label: "Turquoise pâle", face: "linear-gradient(135deg, #e2f2ef 0%, #a9d3cb 100%)", pip: "#173832", ring: "#78ada2" }
 ];
 var EVIL_DICE_STYLES = [
   { id: "noir-or", label: "Noir et or", face: "linear-gradient(135deg, #2e2822 0%, #131009 100%)", pip: "#e8b93c", ring: "#000000" },
@@ -640,7 +679,13 @@ var EVIL_DICE_STYLES = [
   { id: "obsidienne", label: "Obsidienne", face: "linear-gradient(135deg, #26262b 0%, #060607 100%)", pip: "#d9d9de", ring: "#000000" },
   { id: "braise", label: "Braise", face: "linear-gradient(135deg, #3a1d12 0%, #170a05 100%)", pip: "#f59e4c", ring: "#0d0502" },
   { id: "abysse", label: "Abysse", face: "linear-gradient(135deg, #14423c 0%, #071e1a 100%)", pip: "#bfe8d8", ring: "#04120f" },
-  { id: "bronze-antique", label: "Bronze antique", face: "linear-gradient(135deg, #4c3a20 0%, #241806 100%)", pip: "#ecd28f", ring: "#120b02" }
+  { id: "bronze-antique", label: "Bronze antique", face: "linear-gradient(135deg, #4c3a20 0%, #241806 100%)", pip: "#ecd28f", ring: "#120b02" },
+  { id: "poison", label: "Vert poison", face: "linear-gradient(135deg, #274d1d 0%, #101f0a 100%)", pip: "#b7e26b", ring: "#060d03" },
+  { id: "bleu-nuit", label: "Bleu nuit", face: "linear-gradient(135deg, #1d2f52 0%, #0a1122 100%)", pip: "#b9cdec", ring: "#04070f" },
+  { id: "cuivre", label: "Cuivre sombre", face: "linear-gradient(135deg, #54301c 0%, #271207 100%)", pip: "#f0b98c", ring: "#170a03" },
+  { id: "cendre", label: "Cendre", face: "linear-gradient(135deg, #4a4a4c 0%, #1b1b1d 100%)", pip: "#e6e6e3", ring: "#0c0c0d" },
+  { id: "pourpre", label: "Pourpre royal", face: "linear-gradient(135deg, #571d43 0%, #2a0c20 100%)", pip: "#f2c4dd", ring: "#180512" },
+  { id: "bordeaux", label: "Bordeaux", face: "linear-gradient(135deg, #571f28 0%, #2a0d12 100%)", pip: "#eec9b8", ring: "#170509" }
 ];
 
 var ICONE = "assets/icones/";
@@ -676,15 +721,44 @@ var OBJETS_LEGENDE = [
   { label: "Gemme d'émeraude", effet: "Retournez un dé inutilisé.", img: ICONE + "emeraude.png" }
 ];
 
-/* État d'une NOUVELLE partie : 2 bons dés et 3 dés maléfiques au
-   départ, sac vide, looks par défaut. Tout changement fait dans le
-   sac (nombre de dés, objets, looks) est écrit dans l'état de CETTE
+/* État d'une NOUVELLE partie, selon la règle officielle (livret
+   v1.03) : 1 Bon Dé, plus les Dés maléfiques indiqués à droite du
+   nom du donjon choisi. Chaque fiche contient plusieurs donjons ;
+   le nombre ci-dessous est celui du PREMIER donjon de la fiche
+   (en haut à gauche), lu sur les fiches officielles : c'est le
+   nombre de départ d'une nouvelle partie sur cette fiche, ou sur
+   ce donjon en mix. Tout changement fait ensuite dans le sac
+   (nombre de dés, objets, looks) est écrit dans l'état de CETTE
    partie seulement et y reste ; les autres parties gardent le leur. */
+var EVIL_DICE_START = {
+  "01": 1, "02": 1, "03": 1, "04": 1, "05": 2, "06": 2, "07": 1, "08": 2, "09": 1, "10": 2,
+  "11": 2, "12": 2, "13": 2, "14": 2, "15": 1, "16": 1, "17": 2, "18": 1, "19": 1, "20": 1,
+  "21": 1, "22": 2, "23": 1, "24": 2, "25": 2, "26": 1, "27": 1, "28": 1, "29": 2, "30": 1,
+  "31": 1, "32": 2, "33": 1, "34": 1, "35": 1, "36": 2, "37": 2, "38": 1, "39": 2, "40": 1,
+  "41": 1, "42": 2, "43": 1, "44": 1, "45": 2, "46": 1, "47": 1, "48": 1, "49": 1, "50": 1,
+  "51": 2, "52": 1, "53": 2, "54": 1, "55": 1, "56": 1, "57": 1, "58": 1, "59": 1, "60": 2,
+  "61": 1, "62": 1, "63": 1, "64": 2, "65": 1, "66": 1, "67": 1, "68": 2, "69": 2, "70": 1
+};
+function evilDiceStart(num) {
+  var n = EVIL_DICE_START[num];
+  return typeof n === "number" ? n : 1;
+}
+function diceStyleExists(list, id) {
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return true;
+  return false;
+}
 var DEFAULT_GAME_STATE = {
-  xp: 0, hp: 0, goodCount: 2, evilCount: 3,
+  xp: 0, hp: 0, goodCount: 1, evilCount: 1,
   goodStyle: "marbre", evilStyle: "noir-or", bag: [], dice: null
 };
-function defaultGameState() { return JSON.parse(JSON.stringify(DEFAULT_GAME_STATE)); }
+function defaultGameState(dungeonNum) {
+  var st = JSON.parse(JSON.stringify(DEFAULT_GAME_STATE));
+  if (dungeonNum != null) st.evilCount = evilDiceStart(dungeonNum);
+  var cfg = loadCfg();
+  if (cfg.goodStyle && diceStyleExists(GOOD_DICE_STYLES, cfg.goodStyle)) st.goodStyle = cfg.goodStyle;
+  if (cfg.evilStyle && diceStyleExists(EVIL_DICE_STYLES, cfg.evilStyle)) st.evilStyle = cfg.evilStyle;
+  return st;
+}
 function nomPartie(title) { return String(title).replace(/^\d+\s*·\s*/, ""); }
 
 /* ---------------- Icônes (Lucide, inline) ---------------- */
@@ -770,8 +844,9 @@ function normalizeSave(s) {
   if (!s || typeof s !== "object") return out;
   if (Array.isArray(s.sessions)) {
     out.sessions = s.sessions.filter(function (x) { return x && x.heroKey; }).map(function (x) {
-      var st = x.state && typeof x.state === "object" ? Object.assign(defaultGameState(), x.state) : defaultGameState();
       var kind = x.kind === "mix" || x.kind === "fiche" ? x.kind : (x.dungeonKey && x.dungeonKey !== x.heroKey ? "mix" : "fiche");
+      var baseState = defaultGameState(kind === "mix" ? x.dungeonKey : x.heroKey);
+      var st = x.state && typeof x.state === "object" ? Object.assign(baseState, x.state) : baseState;
       var hero = ficheByNum(x.heroKey);
       var dung = x.dungeonKey ? ficheByNum(x.dungeonKey) : null;
       var title = x.title || (kind === "mix" && hero && dung ? "Mix : " + hero.hero + " + " + dung.lieu : hero ? hero.hero + " — " + hero.lieu : "Partie");
@@ -834,7 +909,7 @@ function startSession(title, kind, heroKey, dungeonKey) {
   var now = new Date().toISOString();
   var created = {
     id: uid(), title: title, kind: kind, heroKey: heroKey, dungeonKey: dk,
-    state: defaultGameState(), createdAt: now, updatedAt: now
+    state: defaultGameState(kind === "mix" ? dk : heroKey), createdAt: now, updatedAt: now
   };
   save.sessions.push(created);
   var keys = kind === "mix" && dk ? [heroKey, dk] : [heroKey];
@@ -1152,7 +1227,10 @@ function buildHome(m) {
     + '<div id="fichegrid"></div></section>'
     + '<section class="pb4"><h2 class="section-h">Règlements</h2>'
     + '<div class="regles-cta"><button type="button" class="btn-dark h11 self-start" id="btn-lire">' + icon("scroll", 18) + "Lire les règles</button></div></section>";
-  el("btn-mix").addEventListener("click", makeMix);
+  /* Même chemin que « Jouer un mix au hasard » de la page Aventures :
+     le mix s'ouvre directement dans la barre d'aperçu, avec le choix
+     du héros et du donjon. */
+  el("btn-mix").addEventListener("click", playRandomMix);
   el("btn-lire").addEventListener("click", function () { setView("reglements"); });
   el("recherche").addEventListener("input", function (e) { S.search = e.target.value; updateFicheGrid(); });
   renderMixPanel();
@@ -1570,11 +1648,14 @@ function buildSelection() {
   buildViewer();
 }
 /* Lignes d'un menu déroulant de la barre d'aperçu : toutes les fiches,
-   numérotées (01 à 70). Une seule ligne a l'air sélectionnée : la
-   fiche en cours, en surbrillance. Les fiches déjà jouées portent un
-   simple point doré, un marqueur qui ne ressemble pas à une
-   sélection (pas de crochet). La fiche de l'autre moitié d'un mix
-   est désactivée (on ne peut pas jouer la même fiche des deux côtés). */
+   numérotées (01 à 70). Une seule ligne est sélectionnée : la fiche
+   réellement active, en surbrillance AVEC un crochet à droite. Les
+   fiches déjà jouées portent un simple point doré, un marqueur qui
+   ne ressemble pas à une sélection. La fiche de l'autre moitié d'un
+   mix est désactivée (on ne peut pas jouer la même fiche des deux
+   côtés). Les lignes sont reconstruites à chaque ouverture du menu,
+   à partir de la sélection en cours, pour que le crochet et la
+   surbrillance soient toujours sur la fiche active du moment. */
 function pvDdRows(kind, currentNum, otherNum) {
   return PLAYABLE.map(function (f) {
     var isCur = f.num === currentNum;
@@ -1588,9 +1669,26 @@ function pvDdRows(kind, currentNum, otherNum) {
       + '<span class="pv-dd-main"><span class="pv-dd-name' + (kind === "donjon" ? " lieu" : "") + '">' + esc(name) + "</span>"
       + (sub ? '<span class="pv-dd-sub">' + esc(sub) + "</span>" : "")
       + "</span>"
-      + (played ? '<span class="pv-dd-played" title="Déjà jouée"><span class="pv-dd-dot" aria-hidden="true"></span></span>' : "")
+      + (isCur ? '<span class="pv-dd-check" aria-hidden="true">' + icon("check", 15) + "</span>"
+        : played ? '<span class="pv-dd-played" title="Déjà jouée"><span class="pv-dd-dot" aria-hidden="true"></span></span>' : "")
       + "</button>";
   }).join("");
+}
+function refreshPvRows(kind) {
+  var dd = el("pv-dd-" + kind);
+  var sel = S.selection;
+  if (!dd || !sel || sel.started) return;
+  var hero = sel.type === "mix" ? sel.heroFiche : sel.fiche;
+  var dungeon = sel.type === "mix" ? sel.dungeonFiche : sel.fiche;
+  var cur = kind === "hero" ? hero.num : dungeon.num;
+  var other = sel.type === "mix" ? (kind === "hero" ? dungeon.num : hero.num) : null;
+  dd.innerHTML = pvDdRows(kind, cur, other);
+  Array.prototype.forEach.call(dd.querySelectorAll("[data-pick-" + kind + "]"), function (b) {
+    b.addEventListener("click", function () {
+      if (kind === "hero") previewPickHero(b.getAttribute("data-pick-hero"));
+      else previewPickDungeon(b.getAttribute("data-pick-donjon"));
+    });
+  });
 }
 function pvGroupHtml(kind, fiche, currentNum, otherNum) {
   var isHero = kind === "hero";
@@ -1621,6 +1719,7 @@ function togglePvMenu(kind) {
   var willOpen = dd.hidden;
   closePvMenus();
   if (willOpen) {
+    refreshPvRows(kind);
     dd.hidden = false;
     btn.setAttribute("aria-expanded", "true");
     var cur = dd.querySelector(".pv-dd-row.cur");
@@ -1915,7 +2014,7 @@ function buildViewer() {
     strokesA: (save.annotations[topFiche.num] || []).slice(),
     strokesB: isMix ? (save.annotations[botFiche.num] || []).slice() : [],
     tool: "pen", color: PEN_COLORS[0].value, penSize: "fin", eraserSize: "moyenne",
-    drawMode: "crayon", undoStack: [], redoStack: [],
+    drawMode: deviceMode() === "tablette" ? "crayon" : "souris", undoStack: [], redoStack: [],
     wrapWidth: null, size: { w: 0, h: 0 },
     current: null, currentTarget: "A", drawingPointer: null,
     touchPointers: new Map(), pan: null, pinch: null, dirty: false,
@@ -2750,7 +2849,7 @@ function importData(obj) {
     s.sessions.forEach(function (sess) {
       var d = obj.dice[sess.id];
       if (!d) return;
-      sess.state = Object.assign(defaultGameState(), sess.state || {});
+      sess.state = Object.assign(defaultGameState(sess.kind === "mix" ? sess.dungeonKey : sess.heroKey), sess.state || {});
       if (d.goodCount != null) sess.state.goodCount = d.goodCount;
       if (d.evilCount != null) sess.state.evilCount = d.evilCount;
       sess.state.dice = {
@@ -3621,11 +3720,86 @@ el("btn-drive-detect").addEventListener("click", function () {
     else setSyncStatus("connecté · dossier « " + SAVE_FOLDER_NAME + " » introuvable", "busy");
   });
 });
+/* ---------------- Appareil : tablette ou ordinateur ----------------
+   Ordinateur : contenu collé en haut, pointeur souris sélectionné.
+   Tablette : tout le contenu descend sous le flou iOS du haut de
+   l'écran, d'exactement la hauteur du menu du haut (mesurée sur le
+   menu réel et mise dans --nav-h), et le crayon est sélectionné. */
+function deviceMode() {
+  return loadCfg().appareil === "ordinateur" ? "ordinateur" : "tablette";
+}
+function measureNavH() {
+  var w = document.querySelector(".navbar-wrap");
+  if (w && w.offsetHeight) document.documentElement.style.setProperty("--nav-h", w.offsetHeight + "px");
+}
+function applyDeviceMode() {
+  var mode = deviceMode();
+  document.body.classList.toggle("appareil-tablette", mode === "tablette");
+  document.body.classList.toggle("appareil-ordinateur", mode === "ordinateur");
+  measureNavH();
+  var bt = el("mode-tablette"), bo = el("mode-ordinateur");
+  if (bt) { bt.classList.toggle("on", mode === "tablette"); bt.setAttribute("aria-pressed", String(mode === "tablette")); }
+  if (bo) { bo.classList.toggle("on", mode === "ordinateur"); bo.setAttribute("aria-pressed", String(mode === "ordinateur")); }
+}
+function setDeviceMode(mode) {
+  var cfg = loadCfg();
+  cfg.appareil = mode;
+  storeCfg(cfg);
+  applyDeviceMode();
+  if (V) {
+    V.drawMode = mode === "tablette" ? "crayon" : "souris";
+    renderViewerTools();
+  }
+}
+el("mode-tablette").addEventListener("click", function () { setDeviceMode("tablette"); });
+el("mode-ordinateur").addEventListener("click", function () { setDeviceMode("ordinateur"); });
+window.addEventListener("resize", measureNavH);
+
+/* ---------------- Thèmes des dés (dans Réglages) ----------------
+   Si une partie est active, les looks changent dans CETTE partie
+   (comme depuis le sac). Sinon, ils deviennent les looks par défaut
+   des nouvelles parties. */
+function renderSettingsThemes() {
+  var g = el("set-good-styles"), e = el("set-evil-styles"), sub = el("themes-sub");
+  if (!g || !e) return;
+  var s = activeSession();
+  var cfg = loadCfg();
+  var goodId = s ? s.state.goodStyle : (cfg.goodStyle || DEFAULT_GAME_STATE.goodStyle);
+  var evilId = s ? s.state.evilStyle : (cfg.evilStyle || DEFAULT_GAME_STATE.evilStyle);
+  if (sub) sub.textContent = s ? "Partie en cours : " + nomPartie(s.title) : "Par défaut, pour les nouvelles parties";
+  g.innerHTML = GOOD_DICE_STYLES.map(function (sy) { return miniDieHtml(sy, goodId === sy.id, "good"); }).join("");
+  e.innerHTML = EVIL_DICE_STYLES.map(function (sy) { return miniDieHtml(sy, evilId === sy.id, "evil"); }).join("");
+  [["good", g], ["evil", e]].forEach(function (pair) {
+    Array.prototype.forEach.call(pair[1].querySelectorAll("[data-style]"), function (b) {
+      b.addEventListener("click", function () { setDiceStyle(pair[0], b.getAttribute("data-style").split(":")[1]); });
+    });
+  });
+}
+function setDiceStyle(kind, styleId) {
+  var s = activeSession();
+  if (s) {
+    var next = Object.assign({}, s.state);
+    if (kind === "good") next.goodStyle = styleId; else next.evilStyle = styleId;
+    s.state = next;
+    touchSession(s);
+    renderDiceBar();
+    refreshSessionLists();
+    if (bagOpenState) { renderBagPanels(); renderBagDice(); }
+  } else {
+    var cfg = loadCfg();
+    if (kind === "good") cfg.goodStyle = styleId; else cfg.evilStyle = styleId;
+    storeCfg(cfg);
+  }
+  renderSettingsThemes();
+}
+
 function openSyncModal() {
   var cfg = loadCfg();
   if (cfg.clientId) el("drive-client-id").value = cfg.clientId;
   renderFolder();
   renderFichesFolder();
+  applyDeviceMode();
+  renderSettingsThemes();
   el("syncmodal").classList.add("show");
 }
 el("sync-close").addEventListener("click", function () {
@@ -3650,6 +3824,7 @@ el("syncmodal").addEventListener("click", function (e) {
    de l'utilisateur. Ensuite, le cache local prend le relais :
    startApp() est appelé dès l'ouverture, et la reconnexion Drive se
    fait en silence en arrière-plan (voir gateInit). */
+applyDeviceMode();
 renderNav();
 gateInit();
 
