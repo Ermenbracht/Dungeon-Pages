@@ -765,11 +765,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjguOA==) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjguOQ==) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261128.8";
+var APP_VERSION = "20261128.9";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -4104,14 +4104,200 @@ function loadGoogleScript(src) {
     document.head.appendChild(s);
   });
 }
+/* ---------------- Connexion Google depuis une autre adresse ----------------
+   Google n'autorise la fenêtre de connexion (flux « popup » de Google
+   Identity Services) que depuis les « Origines JavaScript autorisées »
+   du projet : pour cette app, seulement https://ermenbracht.github.io.
+   Depuis toute autre adresse (la version « espace » de Muse, un
+   aperçu…), Google rejette la demande avant même l'écran de
+   consentement : « Accès bloqué : erreur d'autorisation… Erreur 400 :
+   invalid_request ». Ce contrôle porte sur l'adresse de la page qui
+   demande ; aucun réglage du flux popup ne peut le contourner.
+   Contournement propre, conforme au flux OAuth 2.0 standard : depuis
+   une autre adresse, l'app ouvre la page d'autorisation Google dans
+   une fenêtre séparée, avec comme adresse de retour (redirect_uri)
+   l'adresse canonique, qui ELLE est autorisée. Après le consentement,
+   Google renvoie cette fenêtre sur l'adresse canonique avec le jeton
+   dans l'URL ; la copie de l'app qui s'y charge (même code) repère ce
+   retour grâce au paramètre « state », renvoie le jeton à la fenêtre
+   d'origine par postMessage (origine de l'émetteur vérifiée, origine
+   de destination exacte, nonce à usage unique) et se referme. Le
+   jeton est donc toujours délivré par Google à l'adresse autorisée,
+   comme dans n'importe quel flux OAuth par redirection. */
+var CANONICAL_ORIGIN = "https://ermenbracht.github.io";
+function oauthRelayNeeded() {
+  try {
+    if (!window.location || !/^https?:$/.test(window.location.protocol)) return false;
+    return window.location.origin !== CANONICAL_ORIGIN;
+  } catch (e) { return false; }
+}
+/* Jeton Google accepté : même comptabilité que la réponse du flux
+   popup (expiration, renouvellement programmé, jeton gardé dans la
+   configuration locale pour repartir sans fenêtre au refresh,
+   courriel mémorisé comme « hint »). */
+function acceptDriveToken(accessToken, expiresIn) {
+  drive.token = accessToken;
+  drive.connected = true;
+  /* Le jeton Google vit environ 1 h : on note son expiration
+     et on programme son renouvellement silencieux avant
+     qu'elle arrive, pour ne jamais retomber sur la porte. */
+  var secs = expiresIn ? Number(expiresIn) : 3600;
+  if (!isFinite(secs) || secs <= 0) secs = 3600;
+  drive.expiresAt = Date.now() + Math.max(120, secs - 120) * 1000;
+  clearTimeout(drive.renewTimer);
+  drive.renewTimer = setTimeout(function () {
+    ensureDriveToken().catch(function () {});
+  }, Math.max(60000, (secs - 240) * 1000));
+  /* Le jeton est gardé dans la configuration locale avec
+     son heure d'expiration : au prochain refresh, tant
+     qu'il est valide, la connexion repart directement
+     avec lui, sans rouvrir la moindre fenêtre Google. */
+  try {
+    var cfgT = loadCfg();
+    cfgT.driveToken = accessToken;
+    cfgT.driveTokenExp = drive.expiresAt;
+    storeCfg(cfgT);
+  } catch (e) {}
+  rememberDriveEmail();
+}
+function relayNonce() {
+  var a = new Uint8Array(16), i, s = "";
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+  else for (i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
+  for (i = 0; i < a.length; i++) s += ("0" + a[i].toString(16)).slice(-2);
+  return s;
+}
+function relayB64UrlEncode(s) {
+  return btoa(String(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function relayB64UrlDecode(s) {
+  s = String(s).replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return atob(s);
+}
+var relayPending = null;
+function requestDriveTokenViaRelay(cid) {
+  return new Promise(function (resolve, reject) {
+    if (relayPending) { reject(new Error("relay-busy")); return; }
+    var nonce = relayNonce();
+    /* L'origine d'où part la demande voyage dans le « state » (que
+       Google renvoie tel quel) : c'est elle que la copie canonique
+       visera pour renvoyer le jeton, et elle seule. */
+    var state = "dprelay-" + nonce + "-" + relayB64UrlEncode(window.location.origin);
+    var url = "https://accounts.google.com/o/oauth2/v2/auth"
+      + "?client_id=" + encodeURIComponent(cid)
+      + "&redirect_uri=" + encodeURIComponent(OAUTH_REDIRECT_URI)
+      + "&response_type=token"
+      + "&scope=" + encodeURIComponent("https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file")
+      + "&state=" + encodeURIComponent(state)
+      + "&include_granted_scopes=true";
+    /* Le courriel mémorisé part en « login_hint » : Google ouvre
+       directement le bon compte au lieu de son sélecteur. */
+    var hint = "";
+    try { hint = loadCfg().driveEmail || ""; } catch (e) {}
+    if (hint) url += "&login_hint=" + encodeURIComponent(hint);
+    var popup = null;
+    try { popup = window.open(url, "dp-google-auth", "popup=yes,width=560,height=680"); } catch (e) {}
+    if (!popup) { reject(new Error("popup-blocked")); return; }
+    var finished = false;
+    var timer = setInterval(function () {
+      if (finished || !popup.closed) return;
+      finished = true;
+      clearTimeout(timeout);
+      if (relayPending && relayPending.nonce === nonce) relayPending = null;
+      reject(new Error("popup-closed"));
+    }, 500);
+    var timeout = setTimeout(function () {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      if (relayPending && relayPending.nonce === nonce) relayPending = null;
+      try { popup.close(); } catch (e) {}
+      reject(new Error("relay-timeout"));
+    }, 300000);
+    relayPending = {
+      nonce: nonce,
+      finish: function (err, token) {
+        if (finished) return;
+        finished = true;
+        clearInterval(timer);
+        clearTimeout(timeout);
+        relayPending = null;
+        try { popup.close(); } catch (e) {}
+        if (err) reject(err); else resolve(token);
+      }
+    };
+    try { popup.focus(); } catch (e) {}
+  });
+}
+/* Réception du jeton renvoyé par la copie de l'app à l'adresse
+   canonique : origine de l'émetteur et nonce vérifiés, sinon le
+   message est ignoré. */
+window.addEventListener("message", function (ev) {
+  if (!relayPending || ev.origin !== CANONICAL_ORIGIN) return;
+  var d = ev.data;
+  if (!d || d.type !== "dp-oauth-relay" || d.nonce !== relayPending.nonce) return;
+  var p = relayPending;
+  if (d.error) { p.finish(new Error(String(d.error))); return; }
+  if (!d.access_token) { p.finish(new Error("relay-empty")); return; }
+  acceptDriveToken(d.access_token, d.expires_in);
+  p.finish(null, d.access_token);
+});
+/* Côté adresse canonique : si la page se charge avec un jeton dans
+   l'URL et un « state » de relais, c'est le retour de la fenêtre
+   d'autorisation ouverte depuis une autre adresse. On renvoie le
+   jeton à la fenêtre d'origine (postMessage ciblé sur l'origine
+   encodée dans le state, que seule la fenêtre qui a lancé la demande
+   a pu y mettre), on affiche un mot et on se referme, sans démarrer
+   l'app. Renvoie true si ce chargement était un retour de relais. */
+function handleOAuthRelayReturn() {
+  var hash = "";
+  try { hash = window.location.hash || ""; } catch (e) { return false; }
+  if (!hash || hash.indexOf("state=dprelay-") === -1) return false;
+  var params = {};
+  hash.replace(/^#/, "").split("&").forEach(function (kv) {
+    var i = kv.indexOf("=");
+    if (i > 0) {
+      try { params[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); } catch (e) {}
+    }
+  });
+  var m = /^dprelay-([a-z0-9]+)-([A-Za-z0-9\-_]+)$/.exec(params.state || "");
+  if (!m) return false;
+  var targetOrigin = "";
+  try { targetOrigin = relayB64UrlDecode(m[2]); } catch (e) { return false; }
+  if (!/^https?:\/\/[A-Za-z0-9.\-]+(:\d+)?$/.test(targetOrigin)) return false;
+  var msg = { type: "dp-oauth-relay", nonce: m[1] };
+  if (params.access_token) { msg.access_token = params.access_token; msg.expires_in = params.expires_in || ""; }
+  else msg.error = params.error || "access_denied";
+  var sent = false;
+  try {
+    if (window.opener && !window.opener.closed) { window.opener.postMessage(msg, targetOrigin); sent = true; }
+  } catch (e) {}
+  try {
+    document.body.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#171310;color:#f3e9d2;font-family:Georgia,serif;text-align:center;padding:24px"><p style="font-size:19px;line-height:1.5">'
+      + (sent ? "Connexion à Google réussie.<br>Cette fenêtre va se fermer." : "Connexion terminée, mais la fenêtre d'origine n'a pas répondu.<br>Ferme cette fenêtre et réessaie depuis l'app.")
+      + "</p></div>";
+  } catch (e) {}
+  if (sent) setTimeout(function () { try { window.close(); } catch (e) {} }, 800);
+  return true;
+}
 /* Demande un jeton d'accès Google (portées drive.readonly + drive.file :
    lecture de tout le Drive pour trouver les dossiers et télécharger les
    fiches, écriture des fichiers créés par l'app pour les sauvegardes).
-   interactive=false tente une reconnexion silencieuse. */
+   interactive=false tente une reconnexion silencieuse. Depuis une
+   adresse autre que l'adresse canonique, la demande interactive passe
+   par le relais décrit plus haut ; la silencieuse y est impossible
+   (elle exigerait la fenêtre Google depuis une adresse non
+   autorisée), donc elle échoue tout de suite et les appelants
+   continuent sur le cache. */
 function requestDriveToken(interactive) {
   var cid = clientId();
   if (!cid) return Promise.reject(new Error("client-id"));
   if (!clientIdWellFormed(cid)) return Promise.reject(new Error("client-id-malformed"));
+  if (oauthRelayNeeded()) {
+    if (!interactive) return Promise.reject(new Error("origin-relay"));
+    return requestDriveTokenViaRelay(cid);
+  }
   return loadGoogleScript("https://accounts.google.com/gsi/client")
     .then(function () {
       return new Promise(function (resolve, reject) {
@@ -4124,35 +4310,16 @@ function requestDriveToken(interactive) {
             if (settled) return;
             settled = true;
             if (resp.error) { reject(new Error(resp.error)); return; }
-            drive.token = resp.access_token;
-            drive.connected = true;
-            /* Le jeton Google vit environ 1 h : on note son expiration
-               et on programme son renouvellement silencieux avant
-               qu'elle arrive, pour ne jamais retomber sur la porte. */
-            var secs = resp.expires_in ? Number(resp.expires_in) : 3600;
-            if (!isFinite(secs) || secs <= 0) secs = 3600;
-            drive.expiresAt = Date.now() + Math.max(120, secs - 120) * 1000;
-            clearTimeout(drive.renewTimer);
-            drive.renewTimer = setTimeout(function () {
-              ensureDriveToken().catch(function () {});
-            }, Math.max(60000, (secs - 240) * 1000));
-            /* Le jeton est gardé dans la configuration locale avec
-               son heure d'expiration : au prochain refresh, tant
-               qu'il est valide, la connexion repart directement
-               avec lui, sans rouvrir la moindre fenêtre Google. */
-            try {
-              var cfgT = loadCfg();
-              cfgT.driveToken = resp.access_token;
-              cfgT.driveTokenExp = drive.expiresAt;
-              storeCfg(cfgT);
-            } catch (e) {}
-            rememberDriveEmail();
+            acceptDriveToken(resp.access_token, resp.expires_in);
             resolve(resp.access_token);
           },
-          error_callback: function () {
+          error_callback: function (err) {
             if (settled) return;
             settled = true;
-            reject(new Error("gis"));
+            /* Le type d'erreur de Google remonte : c'est lui qui dit
+               si la fenêtre a été fermée, bloquée, ou si la demande
+               a été rejetée, au lieu d'un refus muet. */
+            reject(new Error(err && err.type ? err.type : "gis"));
           }
         });
         /* Le courriel du compte, mémorisé à la première connexion,
@@ -4264,6 +4431,21 @@ document.addEventListener("visibilitychange", function () {
 window.addEventListener("focus", function () {
   if (drive.connected && !inPlay() && Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
 });
+/* Message d'échec de connexion lisible : chaque code d'erreur du
+   flux Google ou du relais devient une phrase qui dit quoi faire,
+   au lieu du « connexion refusée » sans cause. */
+function driveErrorMessage(err) {
+  var code = err && err.message ? String(err.message) : "";
+  if (code === "popup-closed") return "la fenêtre Google a été fermée avant la fin de la connexion.";
+  if (code === "popup_failed_to_open" || code === "popup-blocked") return "le navigateur a bloqué la fenêtre Google. Autorise les fenêtres pop-up pour ce site, puis réessaie.";
+  if (code === "relay-timeout") return "Google n'a pas répondu à temps. Réessaie.";
+  if (code === "relay-busy") return "une fenêtre de connexion est déjà ouverte.";
+  if (code === "relay-empty") return "Google n'a renvoyé aucun jeton. Réessaie.";
+  if (code === "access_denied") return "l'autorisation a été refusée dans la fenêtre Google.";
+  if (code === "client-id") return "aucun Client ID Google.";
+  if (code === "client-id-malformed") return CLIENT_ID_FORMAT_MSG;
+  return code ? "erreur Google : " + code : "";
+}
 function connectDrive() {
   var cid = clientId();
   if (!cid) { setSyncStatus("aucun Client ID Google"); return; }
@@ -4283,7 +4465,10 @@ function connectDrive() {
       if (driveFolder()) syncNow();
       else setSyncStatus("connecté · dossier « " + SAVE_FOLDER_NAME + " » introuvable", "busy");
     })
-    .catch(function (err) { setSyncStatus("connexion refusée" + (err && err.message ? " · " + err.message : ""), "busy"); });
+    .catch(function (err) {
+      var dm = driveErrorMessage(err);
+      setSyncStatus(dm ? "connexion refusée · " + dm : "connexion refusée", "busy");
+    });
 }
 /* ---------------- Détection automatique des dossiers ----------------
    Aucun choix demandé à l'utilisateur : l'app cherche dans son Drive
@@ -4944,7 +5129,10 @@ function gateConnect() {
       if (fichesFolder()) downloadFiches();
       else gateStatus("Connecté, mais aucun dossier « " + FICHES_FOLDER_NAME + " » contenant des fiches n'a été trouvé dans ton Drive.");
     })
-    .catch(function () { gateStatus("Connexion refusée. Réessaie."); });
+    .catch(function (err) {
+      var dm = driveErrorMessage(err);
+      gateStatus(dm ? "Connexion refusée : " + dm : "Connexion refusée. Réessaie.");
+    });
 }
 function gateInit() {
   checkAppVersion();
@@ -5191,11 +5379,17 @@ el("syncmodal").addEventListener("click", function (e) {
    de l'utilisateur. Ensuite, le cache local prend le relais :
    startApp() est appelé dès l'ouverture, et la reconnexion Drive se
    fait en silence en arrière-plan (voir gateInit). */
-applyDeviceMode();
-applyAppTheme();
-applyFsXShift();
-renderNav();
-gateInit();
+/* Retour du relais OAuth (voir requestDriveTokenViaRelay) : si ce
+   chargement est le retour de la fenêtre d'autorisation Google, le
+   jeton est renvoyé à la fenêtre d'origine et l'app ne démarre pas
+   dans cette fenêtre. */
+if (!handleOAuthRelayReturn()) {
+  applyDeviceMode();
+  applyAppTheme();
+  applyFsXShift();
+  renderNav();
+  gateInit();
+}
 
 </script>
 </body>
