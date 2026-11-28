@@ -441,7 +441,8 @@ input, select { font: inherit; }
 .modal .box { border-radius: 0.75rem; max-width: 520px; width: 100%; padding: 1.1rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); color: var(--text); }
 .modal .box h2 { font-family: var(--font-display); margin: 0.1rem 0 0.8rem; font-size: 1.6rem; font-weight: 400; }
 .modal .row { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.7rem; }
-.modal .row input[type="text"] { flex: 1 1 200px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.45rem 0.7rem; }
+.modal .row input[type="text"], .modal .row input[type="password"] { flex: 1 1 200px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.45rem 0.7rem; }
+.modal .row input.cred-user { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; flex: none; }
 .modal .status { font-size: 0.95rem; color: var(--dim); }
 .modal .status b { color: var(--text); }
 .modal button { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 0.5rem; padding: 0.45rem 0.8rem; transition: filter 0.15s; }
@@ -490,13 +491,17 @@ input, select { font: inherit; }
 <div class="modal gate show" id="gatemodal">
   <div class="box papier">
     <div class="titleRow"><h2>Connecte ton Google Drive</h2><button type="button" class="help-btn" id="btn-gate-help" aria-label="Aide : comment trouver le Client ID Google"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
-    <p class="gate-txt">Les fiches ne sont pas incluses dans l'app : elles restent dans ton Google Drive, à toi. Connecte-toi avec ton compte Google : l'app trouve elle-même ton dossier « Dungeon Pages FR » et télécharge tes fiches de là. Tes sauvegardes vont dans ton dossier « Sauvegardes », automatiquement aussi.</p>
-    <div class="row">
-      <input type="text" id="gate-client-id" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="off" />
-    </div>
-    <div class="row">
-      <button id="btn-gate-connect" class="primary">Se connecter à Google Drive</button>
-    </div>
+    <p class="gate-txt">Les fiches ne sont pas incluses dans l'app : elles restent dans ton Google Drive, à toi. Connecte-toi avec ton compte Google : l'app trouve elle-même ton dossier « Dungeon Pages FR » et télécharge tes fiches de là. Tes sauvegardes vont dans ton dossier « Sauvegardes », automatiquement aussi. Après le premier téléchargement, les fiches sont gardées sur cet appareil et ta session Google se renouvelle toute seule : l'app s'ouvre directement, sans te redemander de te connecter.</p>
+    <form id="gate-cred-form" autocomplete="on">
+      <div class="row">
+        <input type="text" class="cred-user" name="username" autocomplete="username" value="Dungeon Pages" tabindex="-1" aria-hidden="true" />
+        <input type="password" id="gate-client-id" name="password" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="current-password" />
+      </div>
+      <div class="row">
+        <button id="btn-gate-connect" class="primary" type="submit">Se connecter à Google Drive</button>
+      </div>
+      <div class="row"><span class="status">La clé reste enregistrée sur cet appareil ; Chrome peut aussi la garder dans tes mots de passe.</span></div>
+    </form>
     <div class="row"><span class="status" id="gate-status">Pas encore connecté.</span></div>
     <div class="gate-prog" id="gate-prog" hidden><div class="gate-prog-bar" id="gate-prog-bar"></div></div>
     <div class="row"><span class="status" id="gate-progress"></span></div>
@@ -518,10 +523,14 @@ input, select { font: inherit; }
   <div class="box papier">
     <div class="titleRow"><h2>Réglages</h2><button type="button" class="help-btn" id="btn-drive-help" aria-label="Aide : comment trouver le Client ID Google"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
     <div class="row"><span class="status" id="sync-status">État : <b>local seulement</b></span></div>
-    <div class="row">
-      <input type="text" id="drive-client-id" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="off" />
-      <button id="btn-drive-connect" class="primary">Connecter</button>
-    </div>
+    <form id="sync-cred-form" autocomplete="on">
+      <div class="row">
+        <input type="text" class="cred-user" name="username" autocomplete="username" value="Dungeon Pages" tabindex="-1" aria-hidden="true" />
+        <input type="password" id="drive-client-id" name="password" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="current-password" />
+        <button id="btn-drive-connect" class="primary" type="submit">Connecter</button>
+      </div>
+      <div class="row"><span class="status">La clé reste enregistrée sur cet appareil ; Chrome peut aussi la garder dans tes mots de passe.</span></div>
+    </form>
     <div class="row">
       <span class="status">Dossier des sauvegardes : <b id="drive-folder-name">non détecté</b></span>
     </div>
@@ -551,8 +560,9 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    Règlements (livret FR v3) sont incluses dans la page. AUCUNE fiche
    n'est incluse : à l'ouverture, l'utilisateur se connecte à son
    propre Google Drive, l'app y détecte elle-même le dossier des
-   fiches (« Dungeon Pages FR ») et les télécharge de là (elles
-   restent en mémoire, le temps de la session). Les sauvegardes vivent dans le navigateur (localStorage)
+   fiches (« Dungeon Pages FR ») et les télécharge de là (elles sont
+   ensuite gardées dans le cache de l'appareil, IndexedDB, pour les
+   ouvertures suivantes). Les sauvegardes vivent dans le navigateur (localStorage)
    et se synchronisent sur ce même Drive (Réglages, bouton nuage).
    ===================================================================== */
 
@@ -561,6 +571,10 @@ FICHES = FICHES.map(function (f) {
   return { num: f.n, hero: f.h, classe: f.c, lieu: f.l, section: f.s };
 });
 var PLAYABLE = FICHES;
+/* Liste maîtresse des 70 fiches : FICHES/PLAYABLE sont filtrées selon
+   les images disponibles (Drive ou cache local), ALL_FICHES ne l'est
+   jamais, pour pouvoir reconstruire la liste complète. */
+var ALL_FICHES = FICHES.slice();
 var CUT_Y = 0.36;
 var RULES_ORDER = [8, 2, 3, 4, 5, 6, 7];
 var RULES_PAGES = [];
@@ -2716,7 +2730,40 @@ var DRIVE_CLIENT_ID = "";
 var DRIVE_FILE_NAME = "dungeon-pages-save.json";
 var FICHES_FOLDER_NAME = "Dungeon Pages FR";
 var SAVE_FOLDER_NAME = "Sauvegardes";
-var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null };
+var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null };
+/* ---------------- Clé Client ID dans les mots de passe Chrome ----------------
+   Le Client ID est présenté au navigateur comme un mot de passe
+   (formulaires gate-cred-form / sync-cred-form : identifiant +
+   mot de passe). À la connexion, on le propose aussi à l'API
+   Credential Management : Chrome l'enregistre alors dans ses mots de
+   passe. Au démarrage, on tente de le relire en silence : si une mise
+   à jour a effacé le stockage local de l'app, la clé revient toute
+   seule depuis les mots de passe Chrome, sans rien retaper. La copie
+   dans la configuration locale (localStorage) reste le filet courant. */
+function storeClientIdCredential(cid) {
+  try {
+    if (!cid || !("PasswordCredential" in window) || !navigator.credentials || !navigator.credentials.store) return;
+    var cred = new PasswordCredential({ id: "Dungeon Pages", name: "Dungeon Pages", password: cid });
+    var p = navigator.credentials.store(cred);
+    if (p && p.catch) p.catch(function () {});
+  } catch (e) {}
+}
+function fillClientIdFromPasswords() {
+  try {
+    if (!navigator.credentials || !navigator.credentials.get) return Promise.resolve();
+    return navigator.credentials.get({ password: true, mediation: "silent" })
+      .then(function (cred) {
+        if (cred && cred.password) {
+          var cfg = loadCfg();
+          if (cfg.clientId !== cred.password) { cfg.clientId = cred.password; storeCfg(cfg); }
+          var g = el("gate-client-id"), d = el("drive-client-id");
+          if (g && !g.value) g.value = cred.password;
+          if (d && !d.value) d.value = cred.password;
+        }
+      })
+      .catch(function () {});
+  } catch (e) { return Promise.resolve(); }
+}
 function clientId() {
   var cfg = loadCfg();
   var input = el("drive-client-id");
@@ -2754,13 +2801,40 @@ function scheduleDrivePush() {
   clearTimeout(drive.timer);
   drive.timer = setTimeout(pushToDrive, 1500);
 }
+function driveFetchRaw(path, opts) {
+  var headers = {};
+  if (opts && opts.headers) Object.keys(opts.headers).forEach(function (k) { headers[k] = opts.headers[k]; });
+  headers["Authorization"] = "Bearer " + drive.token;
+  return fetch("https://www.googleapis.com/" + path, {
+    method: (opts && opts.method) || "GET",
+    headers: headers,
+    body: opts && opts.body
+  });
+}
+/* Appel Drive avec session entretenue : si le jeton approche de son
+   expiration (1 h chez Google), on le renouvelle en silence AVANT
+   l'appel ; si Google répond quand même 401, on renouvelle en silence
+   et on réessaie une fois. L'utilisateur n'a pas à se reconnecter. */
 function driveFetch(path, opts) {
   opts = opts || {};
-  opts.headers = opts.headers || {};
-  opts.headers["Authorization"] = "Bearer " + drive.token;
-  return fetch("https://www.googleapis.com/" + path, opts).then(function (r) {
-    if (r.status === 401) { drive.connected = false; setSyncStatus("session Google expirée"); throw new Error("401"); }
-    return r;
+  var attempt = function () {
+    return driveFetchRaw(path, opts).then(function (r) {
+      if (r.status === 401) throw new Error("401");
+      return r;
+    });
+  };
+  var pre = (drive.connected && drive.expiresAt && Date.now() >= drive.expiresAt - 30000)
+    ? ensureDriveToken().catch(function () {})
+    : Promise.resolve();
+  return pre.then(attempt).catch(function (err) {
+    if (err && err.message === "401" && drive.connected) {
+      return requestDriveToken(false).then(attempt).catch(function () {
+        drive.connected = false;
+        setSyncStatus("session Google expirée");
+        throw err;
+      });
+    }
+    throw err;
   });
 }
 function findDriveFile() {
@@ -2863,6 +2937,16 @@ function requestDriveToken(interactive) {
             if (resp.error) { reject(new Error(resp.error)); return; }
             drive.token = resp.access_token;
             drive.connected = true;
+            /* Le jeton Google vit environ 1 h : on note son expiration
+               et on programme son renouvellement silencieux avant
+               qu'elle arrive, pour ne jamais retomber sur la porte. */
+            var secs = resp.expires_in ? Number(resp.expires_in) : 3600;
+            if (!isFinite(secs) || secs <= 0) secs = 3600;
+            drive.expiresAt = Date.now() + Math.max(120, secs - 120) * 1000;
+            clearTimeout(drive.renewTimer);
+            drive.renewTimer = setTimeout(function () {
+              ensureDriveToken().catch(function () {});
+            }, Math.max(60000, (secs - 240) * 1000));
             resolve(resp.access_token);
           },
           error_callback: function () {
@@ -2875,12 +2959,27 @@ function requestDriveToken(interactive) {
       });
     });
 }
+/* Renouvellement silencieux du jeton : réutilise le jeton courant
+   tant qu'il est valide, sinon en demande un nouveau sans afficher
+   la fenêtre Google (la session Google du navigateur suffit). */
+function ensureDriveToken() {
+  if (drive.connected && drive.token && drive.expiresAt && Date.now() < drive.expiresAt) {
+    return Promise.resolve(drive.token);
+  }
+  return requestDriveToken(false);
+}
+/* Quand l'onglet redevient visible après un long moment, on
+   rafraîchit le jeton en silence s'il a expiré entre-temps. */
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && drive.connected) ensureDriveToken().catch(function () {});
+});
 function connectDrive() {
   var cid = clientId();
   if (!cid) { setSyncStatus("aucun Client ID Google"); return; }
   var cfg = loadCfg();
   cfg.clientId = cid;
   storeCfg(cfg);
+  storeClientIdCredential(cid);
   setSyncStatus("connexion…", "busy");
   requestDriveToken(true)
     .then(function () {
@@ -3015,8 +3114,11 @@ function autoDetectFolders() {
    reconnaît les fiches par leur numéro (01 à 70) dans le nom du fichier, et les
    télécharge : images directes, ou PDF dont la page est dessinée dans
    le navigateur (pdf.js). Les pages des Règlements, elles, sont
-   incluses dans l'app : leurs fichiers sont ignorés ici. Tout reste en mémoire,
-   le temps de la session : rien n'est copié dans la page publiée. */
+   incluses dans l'app : leurs fichiers sont ignorés ici. Les fiches
+   téléchargées sont ensuite gardées dans le cache de l'appareil
+   (IndexedDB, plus bas) : aux ouvertures suivantes, l'app démarre
+   dessus et ne re-télécharge que si un fichier a changé sur le Drive.
+   Rien n'est copié dans la page publiée. */
 var fichesLoading = false;
 var appStarted = false;
 function normName(name) {
@@ -3037,7 +3139,7 @@ function pad2(n) { return ("0" + n).slice(-2); }
 function listDriveFolder(folderId) {
   var all = [];
   var next = function (pageToken) {
-    var url = "drive/v3/files?fields=files(id,name,mimeType),nextPageToken&pageSize=200"
+    var url = "drive/v3/files?fields=files(id,name,mimeType,modifiedTime),nextPageToken&pageSize=200"
       + "&q=" + encodeURIComponent("'" + folderId + "' in parents and trashed=false")
       + (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
     return driveFetch(url)
@@ -3094,6 +3196,165 @@ function gateProgress(done, total, label) {
   if (bar && total > 0) bar.style.width = Math.round((done / total) * 100) + "%";
   if (lab) lab.textContent = label || "";
 }
+/* Liste les fichiers du dossier des fiches ; si le dossier ne contient
+   pas de fiches directement, on regarde aussi dans ses sous-dossiers
+   (un seul niveau). */
+function listFicheFiles(folderId) {
+  return listDriveFolder(folderId).then(function (files) {
+    var subs = files.filter(function (f) { return f.mimeType === "application/vnd.google-apps.folder"; });
+    if (!subs.length || countFichesIn(files) > 0) return files;
+    var extra = [];
+    var chain0 = Promise.resolve();
+    subs.slice(0, 10).forEach(function (sub) {
+      chain0 = chain0.then(function () {
+        return listDriveFolder(sub.id)
+          .then(function (subFiles) { extra = extra.concat(subFiles); })
+          .catch(function () {});
+      });
+    });
+    return chain0.then(function () { return files.concat(extra); });
+  });
+}
+/* Choisit le fichier de chaque fiche (01 à 70) : une image (score 2)
+   est préférée à un PDF (score 1). Les fichiers des Règlements sont
+   ignorés : ils sont inclus dans l'app. */
+function pickFicheJobs(files) {
+  var byNum = {};
+  (files || []).forEach(function (file) {
+    var mime = file.mimeType || "";
+    var norm = normName(file.name);
+    if (norm.indexOf("regle") >= 0 || norm.indexOf("rules") >= 0) return;
+    if (mime.indexOf("image/") === 0 && /^p[2-8]\./.test(norm)) return;
+    var num = ficheNum(norm);
+    if (num >= 1 && num <= 70 && (mime.indexOf("image/") === 0 || mime === "application/pdf")) {
+      var score = mime.indexOf("image/") === 0 ? 2 : 1;
+      if (!byNum[num] || score > byNum[num].score) byNum[num] = { file: file, score: score };
+    }
+  });
+  return Object.keys(byNum).map(function (k) { return { num: Number(k), file: byNum[k].file }; });
+}
+/* Empreinte des fiches choisies (dossier + identifiant et date de
+   modification de chaque fichier) : c'est elle qui dit si le contenu
+   du Drive a changé depuis le dernier téléchargement. */
+function manifestOfJobs(folderId, jobs) {
+  var files = {};
+  (jobs || []).slice().sort(function (a, b) { return a.num - b.num; }).forEach(function (job) {
+    files[pad2(job.num)] = job.file.id + "@" + (job.file.modifiedTime || "");
+  });
+  return { folder: folderId || "", files: files };
+}
+var fichesManifest = null;
+/* ---------------- Cache local des fiches (IndexedDB) ----------------
+   Après le premier téléchargement, les images des fiches sont gardées
+   sur l'appareil. Aux ouvertures suivantes, l'app démarre tout de
+   suite sur ce cache, sans attendre Google ni re-télécharger ; en
+   arrière-plan, elle se reconnecte en silence et ne re-télécharge
+   que si l'empreinte des fichiers du Drive a changé. */
+var FICHE_DB_NAME = "dungeon-pages-fiches-cache-v1";
+function ficheDbOpen() {
+  return new Promise(function (resolve, reject) {
+    if (!window.indexedDB) { reject(new Error("indexeddb")); return; }
+    var req = indexedDB.open(FICHE_DB_NAME, 1);
+    req.onupgradeneeded = function () {
+      var db = req.result;
+      if (!db.objectStoreNames.contains("fiches")) db.createObjectStore("fiches");
+      if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+    };
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { reject(req.error || new Error("indexeddb")); };
+  });
+}
+function idbTx(db, stores, mode, work) {
+  return new Promise(function (resolve, reject) {
+    var tx = db.transaction(stores, mode);
+    var done = false;
+    tx.oncomplete = function () { if (!done) { done = true; resolve(); } };
+    tx.onerror = function () { if (!done) { done = true; reject(tx.error || new Error("indexeddb")); } };
+    tx.onabort = function () { if (!done) { done = true; reject(tx.error || new Error("indexeddb")); } };
+    try { work(tx); } catch (e) { reject(e); }
+  });
+}
+function cacheFiches(manifest) {
+  return ficheDbOpen()
+    .then(function (db) {
+      var keysReq = null;
+      return idbTx(db, ["fiches"], "readonly", function (tx) {
+        keysReq = tx.objectStore("fiches").getAllKeys();
+      }).then(function () {
+        var existing = (keysReq && keysReq.result) || [];
+        return idbTx(db, ["fiches", "meta"], "readwrite", function (tx) {
+          var fs = tx.objectStore("fiches");
+          existing.forEach(function (k) { if (!IMGS[k]) fs.delete(k); });
+          Object.keys(IMGS).forEach(function (num) { fs.put(IMGS[num], num); });
+          tx.objectStore("meta").put({ manifest: manifest, savedAt: new Date().toISOString() }, "state");
+        });
+      }).then(function () { try { db.close(); } catch (e) {} });
+    })
+    .catch(function () {});
+}
+/* Charge les fiches du cache local. Retourne true si le cache a
+   permis de démarrer l'app (IMGS, FICHES et PLAYABLE reconstruits). */
+function loadCachedFiches() {
+  return ficheDbOpen()
+    .then(function (db) {
+      var stateReq = null, map = {};
+      return idbTx(db, ["meta"], "readonly", function (tx) {
+        stateReq = tx.objectStore("meta").get("state");
+      }).then(function () {
+        var state = stateReq && stateReq.result;
+        if (!state || !state.manifest) { try { db.close(); } catch (e) {} return false; }
+        return idbTx(db, ["fiches"], "readonly", function (tx) {
+          var cur = tx.objectStore("fiches").openCursor();
+          cur.onsuccess = function () {
+            var c = cur.result;
+            if (c) { map[String(c.key)] = c.value; c.continue(); }
+          };
+        }).then(function () {
+          try { db.close(); } catch (e) {}
+          var nums = Object.keys(map);
+          if (!nums.length) return false;
+          IMGS = map;
+          fichesManifest = state.manifest;
+          FICHES = ALL_FICHES.filter(function (f) { return !!IMGS[f.num]; });
+          PLAYABLE = FICHES;
+          rebuildRulesPages();
+          return true;
+        });
+      });
+    })
+    .catch(function () { return false; });
+}
+/* Vérification en arrière-plan après un démarrage sur le cache : on
+   compare l'empreinte des fichiers du Drive à celle du cache, et on
+   ne re-télécharge que si quelque chose a changé. */
+function refreshFichesIfChanged() {
+  var folder = fichesFolder();
+  if (!folder || fichesLoading) return Promise.resolve(false);
+  return listFicheFiles(folder.id)
+    .then(function (files) {
+      var remote = manifestOfJobs(folder.id, pickFicheJobs(files));
+      if (fichesManifest && JSON.stringify(remote) === JSON.stringify(fichesManifest)) return false;
+      return downloadFiches();
+    })
+    .catch(function () { return false; });
+}
+/* Reconnexion silencieuse en arrière-plan (démarrage sur le cache) :
+   renouvelle la session Google, détecte les dossiers, synchronise
+   les sauvegardes et vérifie si les fiches ont changé sur le Drive.
+   Si Google ne répond pas, l'app continue sur le cache, sans bloquer. */
+function silentReconnectAndRefresh() {
+  if (!clientId()) { setSyncStatus("local seulement"); return; }
+  requestDriveToken(false)
+    .then(function () {
+      setSyncStatus("connecté", "on");
+      return autoDetectFolders();
+    })
+    .then(function () {
+      if (driveFolder()) syncNow();
+      return refreshFichesIfChanged();
+    })
+    .catch(function () { setSyncStatus("fiches en cache · Drive non joint", "busy"); });
+}
 function downloadFiches() {
   var folder = fichesFolder();
   if (!folder) { gateStatus("Choisis le dossier qui contient tes fiches."); return Promise.resolve(false); }
@@ -3101,40 +3362,9 @@ function downloadFiches() {
   fichesLoading = true;
   gateStatus("Recherche des fiches dans ton Drive…");
   gateProgress(0, 1, "Liste des fichiers du dossier…");
-  return listDriveFolder(folder.id)
+  return listFicheFiles(folder.id)
     .then(function (files) {
-      /* Si le dossier ne contient pas de fiches directement, on regarde
-         aussi dans ses sous-dossiers (un seul niveau). */
-      var subs = files.filter(function (f) { return f.mimeType === "application/vnd.google-apps.folder"; });
-      if (!subs.length || countFichesIn(files) > 0) return files;
-      var extra = [];
-      var chain0 = Promise.resolve();
-      subs.slice(0, 10).forEach(function (sub) {
-        chain0 = chain0.then(function () {
-          return listDriveFolder(sub.id)
-            .then(function (subFiles) { extra = extra.concat(subFiles); })
-            .catch(function () {});
-        });
-      });
-      return chain0.then(function () { return files.concat(extra); });
-    })
-    .then(function (files) {
-      var byNum = {};        /* numéro -> { file, score } : image (2) préférée au PDF (1) */
-      files.forEach(function (file) {
-        var mime = file.mimeType || "";
-        var norm = normName(file.name);
-        var isRules = norm.indexOf("regle") >= 0 || norm.indexOf("rules") >= 0;
-        /* Les Règlements sont inclus dans l'app : leurs fichiers sont
-           ignorés ici, pour ne pas les confondre avec des fiches. */
-        if (isRules) return;
-        if (mime.indexOf("image/") === 0 && /^p[2-8]\./.test(norm)) return;
-        var num = ficheNum(norm);
-        if (num >= 1 && num <= 70 && (mime.indexOf("image/") === 0 || mime === "application/pdf")) {
-          var score = mime.indexOf("image/") === 0 ? 2 : 1;
-          if (!byNum[num] || score > byNum[num].score) byNum[num] = { file: file, score: score };
-        }
-      });
-      var jobs = Object.keys(byNum).map(function (k) { return { num: Number(k), file: byNum[k].file }; });
+      var jobs = pickFicheJobs(files);
       var total = jobs.length;
       if (!jobs.length) {
         fichesLoading = false;
@@ -3147,6 +3377,7 @@ function downloadFiches() {
         done++;
         gateProgress(done, total, "Téléchargement depuis ton Drive… " + done + " / " + total);
       };
+      var loaded = {};
       var queue = jobs.slice();
       var worker = function () {
         var job = queue.shift();
@@ -3158,7 +3389,7 @@ function downloadFiches() {
             }
             return blobToDataURL(blob);
           })
-          .then(function (dataUrl) { IMGS[pad2(job.num)] = dataUrl; })
+          .then(function (dataUrl) { loaded[pad2(job.num)] = dataUrl; })
           .catch(function () {})
           .then(tick)
           .then(worker);
@@ -3169,17 +3400,23 @@ function downloadFiches() {
         .then(function () {
           fichesLoading = false;
           gateProgress(0, 0, "");
-          var found = Object.keys(IMGS).length;
+          var found = Object.keys(loaded).length;
           if (!found) {
             gateStatus("Les fichiers du dossier n'ont pas pu être lus. Réessaie.");
             return false;
           }
-          FICHES = FICHES.filter(function (f) { return !!IMGS[f.num]; });
+          IMGS = loaded;
+          FICHES = ALL_FICHES.filter(function (f) { return !!IMGS[f.num]; });
           PLAYABLE = FICHES;
           rebuildRulesPages();
+          fichesManifest = manifestOfJobs(folder.id, jobs);
           gateStatus(found + (found > 1 ? " fiches chargées." : " fiche chargée."));
-          afterFichesLoaded();
-          return true;
+          /* On garde les fiches sur l'appareil pour les prochaines
+             ouvertures : plus de re-téléchargement à chaque refresh. */
+          return cacheFiches(fichesManifest).then(function () {
+            afterFichesLoaded();
+            return true;
+          });
         });
     })
     .catch(function (err) {
@@ -3202,6 +3439,7 @@ function gateConnect() {
   var cfg = loadCfg();
   cfg.clientId = cid;
   storeCfg(cfg);
+  storeClientIdCredential(cid);
   gateStatus("Connexion à ton compte Google…");
   requestDriveToken(true)
     .then(function () {
@@ -3220,24 +3458,40 @@ function gateInit() {
   var ci = el("gate-client-id");
   if (ci && cfg.clientId) ci.value = cfg.clientId;
   renderFichesFolder();
-  el("btn-gate-connect").addEventListener("click", gateConnect);
+  el("gate-cred-form").addEventListener("submit", function (e) { e.preventDefault(); gateConnect(); });
   el("btn-gate-help").addEventListener("click", function () { helpOpen = true; renderHelp(); });
-  if (cfg.clientId) {
-    gateStatus("Reconnexion à ton Google Drive…");
-    requestDriveToken(false)
-      .then(function () {
-        setSyncStatus("connecté", "on");
-        gateStatus("Connecté. Recherche de tes dossiers dans ton Drive…");
-        return autoDetectFolders();
-      })
-      .then(function () {
-        if (fichesFolder()) downloadFiches();
-        else gateStatus("Connecte-toi à ton Google Drive pour charger tes fiches.");
-      })
-      .catch(function () {
-        gateStatus("Connecte-toi à ton Google Drive pour charger tes fiches.");
-      });
-  }
+  /* Démarrage : d'abord la clé relue des mots de passe Chrome (si le
+     stockage local a été effacé par une mise à jour), puis le cache
+     local des fiches. Si le cache permet de démarrer, l'app s'ouvre
+     tout de suite, sans porte ni re-téléchargement, et la reconnexion
+     Google se fait en silence en arrière-plan. Sans cache, on retombe
+     sur l'ancien chemin : reconnexion silencieuse, puis téléchargement
+     (qui remplira le cache pour les fois suivantes). */
+  fillClientIdFromPasswords().then(function () {
+    return loadCachedFiches();
+  }).then(function (fromCache) {
+    if (fromCache) {
+      startApp();
+      silentReconnectAndRefresh();
+      return;
+    }
+    if (loadCfg().clientId) {
+      gateStatus("Reconnexion à ton Google Drive…");
+      requestDriveToken(false)
+        .then(function () {
+          setSyncStatus("connecté", "on");
+          gateStatus("Connecté. Recherche de tes dossiers dans ton Drive…");
+          return autoDetectFolders();
+        })
+        .then(function () {
+          if (fichesFolder()) downloadFiches();
+          else gateStatus("Connecte-toi à ton Google Drive pour charger tes fiches.");
+        })
+        .catch(function () {
+          gateStatus("Connecte-toi à ton Google Drive pour charger tes fiches.");
+        });
+    }
+  });
 }
 function startApp() {
   if (appStarted) return;
@@ -3251,8 +3505,12 @@ function startApp() {
     showMain();
     syncHistory();
   }
-  if (loadCfg().clientId) setSyncStatus("local seulement");
-  if (drive.connected && driveFolder()) syncNow();
+  if (drive.connected) {
+    setSyncStatus("connecté", "on");
+    if (driveFolder()) syncNow();
+  } else if (loadCfg().clientId) {
+    setSyncStatus("fiches en cache · reconnexion…", "busy");
+  }
 }
 
 /* ---------------- Aide synchro Drive (fenêtre façon sac de dés) ---------------- */
@@ -3287,7 +3545,7 @@ function renderHelp() {
 }
 el("btn-drive-help").addEventListener("click", function () { helpOpen = true; renderHelp(); });
 
-el("btn-drive-connect").addEventListener("click", connectDrive);
+el("sync-cred-form").addEventListener("submit", function (e) { e.preventDefault(); connectDrive(); });
 el("btn-drive-detect").addEventListener("click", function () {
   if (!drive.connected) { setSyncStatus("connecte-toi d'abord à Google", "busy"); return; }
   setSyncStatus("détection des dossiers…", "busy");
@@ -3303,15 +3561,28 @@ function openSyncModal() {
   renderFichesFolder();
   el("syncmodal").classList.add("show");
 }
-el("sync-close").addEventListener("click", function () { el("syncmodal").classList.remove("show"); });
+el("sync-close").addEventListener("click", function () {
+  /* La clé tapée dans Réglages est conservée même sans connexion,
+     pour ne pas avoir à la retaper. */
+  var inp = el("drive-client-id");
+  var v = inp ? inp.value.trim() : "";
+  if (v) {
+    var cfg = loadCfg();
+    if (cfg.clientId !== v) { cfg.clientId = v; storeCfg(cfg); }
+    storeClientIdCredential(v);
+  }
+  el("syncmodal").classList.remove("show");
+});
 el("syncmodal").addEventListener("click", function (e) {
   if (e.target === this) this.classList.remove("show");
 });
 
 /* ---------------- Démarrage ----------------
-   L'app ne contient aucune fiche : elle s'ouvre sur la porte Google
-   Drive. startApp() (qui affiche l'accueil) n'est appelé qu'après le
-   téléchargement des fiches depuis le Drive de l'utilisateur. */
+   L'app ne contient aucune fiche : au premier lancement, elle s'ouvre
+   sur la porte Google Drive et télécharge les fiches depuis le Drive
+   de l'utilisateur. Ensuite, le cache local prend le relais :
+   startApp() est appelé dès l'ouverture, et la reconnexion Drive se
+   fait en silence en arrière-plan (voir gateInit). */
 renderNav();
 gateInit();
 
