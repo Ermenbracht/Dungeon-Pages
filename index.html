@@ -312,15 +312,15 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 /* ---------- Fiche ouverte ---------- */
 .selwrap { display: flex; flex-direction: column; height: calc(100dvh - 2.75rem - env(safe-area-inset-top, 0px)); }
 .selmain { min-height: 0; flex: 1; display: flex; }
-.previewbar { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; column-gap: 2.5rem; row-gap: 0.875rem; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); padding: 1rem 1.5rem; }
+.previewbar { display: flex; flex-shrink: 0; flex-wrap: nowrap; align-items: center; column-gap: 1rem; row-gap: 0.875rem; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); padding: 0.75rem 1rem; }
 .pv-x { height: 2.75rem; width: 2.75rem; min-height: 2.75rem; min-width: 2.75rem; max-height: 2.75rem; max-width: 2.75rem; aspect-ratio: 1 / 1; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: var(--bg); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: background-color 0.15s; }
 .pv-x:hover { background: rgba(255, 255, 255, 0.1); }
-.pv-groups { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; row-gap: 0.875rem; }
+.pv-groups { display: flex; min-width: 0; flex: 1; flex-wrap: nowrap; align-items: center; column-gap: 0.75rem; row-gap: 0.875rem; }
 /* Chaque sélecteur (héros, donjon) est un panneau teinté qui couvre
    aussi ses boutons, pour diviser nettement les deux moitiés de la
    barre. Teintes dérivées des variables du thème global actif :
    doré pour le héros, couleur d'accent pour le donjon. */
-.pv-group { position: relative; display: grid; grid-template-columns: 2.75rem 2.75rem 2.75rem minmax(0, 1fr); align-items: center; column-gap: 0.75rem; width: 25.5rem; max-width: 100%; flex-shrink: 0; padding: 0.625rem 0.75rem; border-radius: 0.75rem; box-shadow: inset 0 0 0 1px var(--border-dark); }
+.pv-group { position: relative; display: grid; grid-template-columns: 2.75rem 2.75rem 2.75rem minmax(0, 1fr); align-items: center; column-gap: 0.75rem; flex: 1 1 0; min-width: 0; max-width: 100%; padding: 0.625rem 0.75rem; border-radius: 0.75rem; box-shadow: inset 0 0 0 1px var(--border-dark); }
 .pv-group-hero { background: var(--bg); background: color-mix(in srgb, var(--gold) 20%, var(--surface-dark)); }
 .pv-group-donjon { background: var(--bg); background: color-mix(in srgb, var(--accent) 24%, var(--surface-dark)); }
 .pv-reroll { height: 2.75rem; width: 2.75rem; min-height: 2.75rem; min-width: 2.75rem; max-height: 2.75rem; max-width: 2.75rem; aspect-ratio: 1 / 1; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9999px; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: rgba(255, 255, 255, 0.05); border: none; padding: 0; transition: background-color 0.15s, color 0.15s; }
@@ -337,6 +337,10 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .pv-namebtn .pv-chev { color: var(--dim-on-dark); display: flex; flex-shrink: 0; }
 .pv-dd { position: absolute; top: calc(100% + 0.5rem); left: 0; z-index: 50; display: flex; flex-direction: column; width: 19rem; max-width: calc(100vw - 2rem); max-height: 46vh; overflow-y: auto; border-radius: 0.5rem; background: var(--surface-dark); box-shadow: inset 0 0 0 1px var(--border-dark), 0 18px 30px rgba(0, 0, 0, 0.5); padding: 0.25rem; }
 .pv-dd[hidden] { display: none; }
+/* Le menu du sélecteur de droite s'aligne sur son bord droit, pour ne
+   jamais déborder de l'écran quand les deux sélecteurs sont côte à
+   côte en portrait. */
+.pv-group-donjon .pv-dd { left: auto; right: 0; }
 .pv-dd-row { display: flex; align-items: center; gap: 0.625rem; width: 100%; padding: 0.4375rem 0.5rem; border: none; border-radius: 0.375rem; background: none; color: var(--text-on-dark); text-align: left; cursor: pointer; }
 .pv-dd-row:hover { background: rgba(255, 255, 255, 0.08); }
 .pv-dd-row.cur { background: rgba(169, 126, 47, 0.28); }
@@ -349,14 +353,29 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .pv-dd-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--dim-on-dark); }
 .pv-dd-played { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 0.875rem; }
 .pv-dd-dot { display: block; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #c9a44e; }
+/* Tablette en portrait (mode principal de jeu) : toute la barre tient
+   sur UNE seule ligne en haut. Les deux sélecteurs restent côte à côte,
+   jamais empilés : boutons et écarts réduits, panneaux qui se partagent
+   la largeur restante, noms tronqués au besoin plutôt que de passer à
+   une deuxième rangée. */
+@media (min-width: 561px) and (max-width: 1024px) {
+  .previewbar { flex-wrap: nowrap; column-gap: 0.625rem; padding: 0.625rem 0.75rem; }
+  .pv-groups { flex-wrap: nowrap; column-gap: 0.625rem; }
+  .pv-group { grid-template-columns: 2.25rem 2.25rem 2.25rem minmax(0, 1fr); column-gap: 0.5rem; padding: 0.5rem 0.625rem; border-radius: 0.625rem; }
+  .pv-reroll, .pv-nav { height: 2.25rem; width: 2.25rem; min-height: 2.25rem; min-width: 2.25rem; max-height: 2.25rem; max-width: 2.25rem; }
+  .pv-x { height: 2.5rem; width: 2.5rem; min-height: 2.5rem; min-width: 2.5rem; max-height: 2.5rem; max-width: 2.5rem; }
+  .previewbar .btn-start { height: 2.5rem; padding: 0 0.75rem; font-size: 0.8125rem; }
+  .pv-name { font-size: 0.8125rem; }
+  .pv-sub { font-size: 0.7rem; }
+}
 /* Barre d'aperçu sur écran étroit : le X et « Démarrer » gardent la
    première rangée, les deux groupes héros/donjon passent dessous en
    pleine largeur, noms visibles au lieu d'être coincés derrière le
    bouton Démarrer. */
 @media (max-width: 560px) {
-  .previewbar { column-gap: 1rem; padding: 0.875rem 1rem; }
-  .pv-groups { flex: 1 1 100%; order: 3; column-gap: 1.5rem; }
-  .pv-group { width: 100%; }
+  .previewbar { flex-wrap: wrap; column-gap: 1rem; padding: 0.875rem 1rem; }
+  .pv-groups { flex: 1 1 100%; flex-wrap: wrap; order: 3; column-gap: 1.5rem; }
+  .pv-group { flex: 1 1 100%; width: 100%; }
   .previewbar .btn-start { order: 2; margin-left: auto; }
 }
 .snums { font-weight: 600; color: var(--text); }
