@@ -41,6 +41,7 @@
   --accent: #b3402a;
   --accent-deep: #8f2f1e;
   --gold: #a97e2f;
+  --die-size: 40px;
   --fond-a: rgba(23, 20, 15, 0.60);
   --fond-b: rgba(16, 14, 10, 0.80);
   --font-display: "Nicolas", "Iowan Old Style", Georgia, serif;
@@ -430,15 +431,17 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .db-chip .n { font-size: 0.75rem; font-weight: 600; color: var(--text-on-dark); }
 .db-chip .lbl { padding: 0 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--text-on-dark); }
 
-/* ---------- Dés ---------- */
-.die { position: relative; flex-shrink: 0; width: 44px; height: 44px; border-radius: 0.5rem; }
-.die.small { width: 36px; height: 36px; border-radius: 0.375rem; }
+/* ---------- Dés ----------
+   Une seule taille pour TOUS les dés : bons dés et dés maléfiques,
+   dans le sac comme dans la barre de dés. Une seule classe (.die),
+   une seule dimension (--die-size) ; aucune variante de taille. */
+.die { position: relative; flex-shrink: 0; width: var(--die-size); height: var(--die-size); border-radius: 0.5rem; box-sizing: border-box; }
 .die .pip { position: absolute; width: 18%; height: 18%; border-radius: 50%; }
-.markable { background: none; border: none; padding: 0; border-radius: 0.5rem; min-height: 0; flex-shrink: 0; transition: filter 0.15s; }
+.markable { background: none; border: none; padding: 0; border-radius: 0.5rem; min-height: 0; flex-shrink: 0; width: var(--die-size); height: var(--die-size); display: block; box-sizing: border-box; transition: filter 0.15s; }
 .markable:not(:disabled):hover { filter: brightness(1.1); }
 .markable:disabled { cursor: default; }
-.markable .die-wrap { display: block; }
-.markable .die-wrap.played { opacity: 0.62; filter: saturate(0.4) sepia(0.3); }
+.markable .die-wrap { display: block; width: var(--die-size); height: var(--die-size); }
+.markable .die-wrap.played { opacity: 0.45; filter: saturate(0.35) sepia(0.25); }
 
 /* ---------- Visionneuse ---------- */
 .viewer-root { display: flex; height: 100%; flex-direction: column; flex: 1; min-width: 0; }
@@ -523,7 +526,7 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .step-btn:disabled { opacity: 0.4; }
 .step-val { width: 1.75rem; text-align: center; font-size: 1.125rem; font-weight: 600; }
 .minidie-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
-.minidie { position: relative; height: 2.25rem; width: 2.25rem; flex-shrink: 0; border-radius: 0.375rem; border: none; padding: 0; min-height: 0; transition: filter 0.15s; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.minidie { position: relative; height: var(--die-size); width: var(--die-size); flex-shrink: 0; border-radius: 0.5rem; border: none; padding: 0; min-height: 0; box-sizing: border-box; transition: filter 0.15s; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
 .minidie:hover { filter: brightness(1.1); }
 .minidie.sel { box-shadow: 0 0 0 2px var(--gold); }
 .minidie .pip { position: absolute; width: 16%; height: 16%; border-radius: 50%; }
@@ -772,19 +775,19 @@ var GOOD_DICE_STYLES = [
   { id: "turquoise-pale", label: "Turquoise pâle", face: "linear-gradient(135deg, #e2f2ef 0%, #a9d3cb 100%)", pip: "#173832", ring: "#78ada2" }
 ];
 var EVIL_DICE_STYLES = [
-  { id: "noir-or", label: "Noir et or", face: "linear-gradient(135deg, #2e2822 0%, #131009 100%)", pip: "#e8b93c", ring: "#000000" },
-  { id: "rouge-sang", label: "Rouge sang", face: "linear-gradient(135deg, #6d2323 0%, #3d1010 100%)", pip: "#f3d9c8", ring: "#2a0a0a" },
-  { id: "violet-nuit", label: "Violet nuit", face: "linear-gradient(135deg, #38294f 0%, #1d1430 100%)", pip: "#cdbcf2", ring: "#0f0a1c" },
-  { id: "obsidienne", label: "Obsidienne", face: "linear-gradient(135deg, #26262b 0%, #060607 100%)", pip: "#d9d9de", ring: "#000000" },
-  { id: "braise", label: "Braise", face: "linear-gradient(135deg, #3a1d12 0%, #170a05 100%)", pip: "#f59e4c", ring: "#0d0502" },
-  { id: "abysse", label: "Abysse", face: "linear-gradient(135deg, #14423c 0%, #071e1a 100%)", pip: "#bfe8d8", ring: "#04120f" },
-  { id: "bronze-antique", label: "Bronze antique", face: "linear-gradient(135deg, #4c3a20 0%, #241806 100%)", pip: "#ecd28f", ring: "#120b02" },
-  { id: "poison", label: "Vert poison", face: "linear-gradient(135deg, #274d1d 0%, #101f0a 100%)", pip: "#b7e26b", ring: "#060d03" },
-  { id: "bleu-nuit", label: "Bleu nuit", face: "linear-gradient(135deg, #1d2f52 0%, #0a1122 100%)", pip: "#b9cdec", ring: "#04070f" },
-  { id: "cuivre", label: "Cuivre sombre", face: "linear-gradient(135deg, #54301c 0%, #271207 100%)", pip: "#f0b98c", ring: "#170a03" },
-  { id: "cendre", label: "Cendre", face: "linear-gradient(135deg, #4a4a4c 0%, #1b1b1d 100%)", pip: "#e6e6e3", ring: "#0c0c0d" },
-  { id: "pourpre", label: "Pourpre royal", face: "linear-gradient(135deg, #571d43 0%, #2a0c20 100%)", pip: "#f2c4dd", ring: "#180512" },
-  { id: "bordeaux", label: "Bordeaux", face: "linear-gradient(135deg, #571f28 0%, #2a0d12 100%)", pip: "#eec9b8", ring: "#170509" }
+  { id: "noir-or", label: "Noir et or", face: "linear-gradient(135deg, #2e2822 0%, #131009 100%)", pip: "#e8b93c", ring: "#a97e2f" },
+  { id: "rouge-sang", label: "Rouge sang", face: "linear-gradient(135deg, #6d2323 0%, #3d1010 100%)", pip: "#f3d9c8", ring: "#9c4438" },
+  { id: "violet-nuit", label: "Violet nuit", face: "linear-gradient(135deg, #38294f 0%, #1d1430 100%)", pip: "#cdbcf2", ring: "#7763a8" },
+  { id: "obsidienne", label: "Obsidienne", face: "linear-gradient(135deg, #26262b 0%, #060607 100%)", pip: "#d9d9de", ring: "#83838c" },
+  { id: "braise", label: "Braise", face: "linear-gradient(135deg, #3a1d12 0%, #170a05 100%)", pip: "#f59e4c", ring: "#b06a30" },
+  { id: "abysse", label: "Abysse", face: "linear-gradient(135deg, #14423c 0%, #071e1a 100%)", pip: "#bfe8d8", ring: "#47897a" },
+  { id: "bronze-antique", label: "Bronze antique", face: "linear-gradient(135deg, #4c3a20 0%, #241806 100%)", pip: "#ecd28f", ring: "#a97e2f" },
+  { id: "poison", label: "Vert poison", face: "linear-gradient(135deg, #274d1d 0%, #101f0a 100%)", pip: "#b7e26b", ring: "#77a347" },
+  { id: "bleu-nuit", label: "Bleu nuit", face: "linear-gradient(135deg, #1d2f52 0%, #0a1122 100%)", pip: "#b9cdec", ring: "#5d78a8" },
+  { id: "cuivre", label: "Cuivre sombre", face: "linear-gradient(135deg, #54301c 0%, #271207 100%)", pip: "#f0b98c", ring: "#b87340" },
+  { id: "cendre", label: "Cendre", face: "linear-gradient(135deg, #4a4a4c 0%, #1b1b1d 100%)", pip: "#e6e6e3", ring: "#8f8f8a" },
+  { id: "pourpre", label: "Pourpre royal", face: "linear-gradient(135deg, #571d43 0%, #2a0c20 100%)", pip: "#f2c4dd", ring: "#a85582" },
+  { id: "bordeaux", label: "Bordeaux", face: "linear-gradient(135deg, #571f28 0%, #2a0d12 100%)", pip: "#eec9b8", ring: "#a8505c" }
 ];
 
 var ICONE = "assets/icones/";
@@ -1964,18 +1967,18 @@ var PIPS = {
   5: [[0, 0], [0, 2], [1, 1], [2, 0], [2, 2]],
   6: [[0, 0], [0, 2], [1, 0], [1, 2], [2, 0], [2, 2]]
 };
-function dieHtml(value, style, label, small, isRolling) {
+function dieHtml(value, style, label, isRolling) {
   var pips = PIPS[value] || PIPS[1];
-  var html = '<div class="die' + (small ? " small" : "") + (isRolling ? " dice-rolling" : "") + '" role="img" aria-label="' + esc(label) + " : " + value + '" style="background:' + style.face + ";box-shadow:0 0 0 2px " + style.ring + ', 0 10px 15px -3px rgba(0,0,0,.4)">';
+  var html = '<div class="die' + (isRolling ? " dice-rolling" : "") + '" role="img" aria-label="' + esc(label) + " : " + value + '" style="background:' + style.face + ";box-shadow:0 0 0 2px " + style.ring + ', 0 10px 15px -3px rgba(0,0,0,.4)">';
   pips.forEach(function (rc) {
     html += '<span class="pip" style="background:' + style.pip + ";top:" + (14 + rc[0] * 26) + "%;left:" + (14 + rc[1] * 26) + '%"></span>';
   });
   return html + "</div>";
 }
-function markableDieHtml(value, style, label, played, disabled, small, key) {
+function markableDieHtml(value, style, label, played, disabled, key) {
   return '<button type="button" class="markable" data-die="' + key + '"' + (disabled ? " disabled" : "")
     + ' aria-pressed="' + played + '" aria-label="' + esc(label) + " : " + value + (played ? ", déjà joué" : "") + '">'
-    + '<span class="die-wrap' + (played ? " played" : "") + '">' + dieHtml(value, style, label, small, rolling) + "</span></button>";
+    + '<span class="die-wrap' + (played ? " played" : "") + '">' + dieHtml(value, style, label, rolling) + "</span></button>";
 }
 function bindDiceKeys(container) {
   Array.prototype.forEach.call(container.querySelectorAll("[data-die]"), function (b) {
@@ -2098,13 +2101,12 @@ function renderDiceBar() {
   }
   html += '<div class="spacer8" aria-hidden="true"></div><div class="db-strip"><div class="db-group">';
   dGood.forEach(function (v, i) {
-    html += markableDieHtml(v, goodStyle, "Bon dé", dPlayed.indexOf("g" + i) >= 0, rolling || !dRolled, true, "g" + i);
+    html += markableDieHtml(v, goodStyle, "Bon dé", dPlayed.indexOf("g" + i) >= 0, rolling || !dRolled, "g" + i);
   });
   html += "</div>";
-  if (dGood.length > 0 && dEvil.length > 0) html += '<span class="db-sep" aria-hidden="true"></span>';
   html += '<div class="db-group">';
   dEvil.forEach(function (v, i) {
-    html += markableDieHtml(v, evilStyle, "Dé maléfique", dPlayed.indexOf("e" + i) >= 0, rolling || !dRolled, true, "e" + i);
+    html += markableDieHtml(v, evilStyle, "Dé maléfique", dPlayed.indexOf("e" + i) >= 0, rolling || !dRolled, "e" + i);
   });
   html += "</div>";
   if (s.state.bag.length > 0) {
@@ -3183,7 +3185,7 @@ function renderBagDice() {
   /* Largeur de la fenêtre : elle s'élargit avec le nombre de dés. */
   var dialog = el("bag-dialog");
   if (dialog && view) {
-    var rowW = function (n) { return n <= 0 ? 128 : Math.max(128, n * 44 + (n - 1) * 6); };
+    var rowW = function (n) { return n <= 0 ? 128 : Math.max(128, n * 40 + (n - 1) * 6); }; /* 40 = --die-size, la taille unique des dés */
     var w = Math.max(448, rowW(view.goodVals.length) + rowW(view.evilVals.length) + 16 + 32);
     dialog.style.maxWidth = "min(" + w + "px, calc(100dvw - 1.5rem))";
   }
@@ -3207,12 +3209,12 @@ function renderBagDice() {
   var html = '<div class="bag-dice-grid"><div style="min-width:0"><p class="bag-dice-title">BONS DÉS'
     + (view.hasRolled && view.goodVals.length > 0 ? " · total " + view.goodTotal : "") + '</p><div class="bag-dice-row">';
   view.goodVals.forEach(function (v, i) {
-    html += markableDieHtml(v, goodStyle, "Bon dé", !!playedSet["g" + i], !view.hasRolled || rolling, false, "g" + i);
+    html += markableDieHtml(v, goodStyle, "Bon dé", !!playedSet["g" + i], !view.hasRolled || rolling, "g" + i);
   });
   html += '</div></div><div style="min-width:0"><p class="bag-dice-title">DÉS MALÉFIQUES'
     + (view.hasRolled && view.evilVals.length > 0 ? " · total " + view.evilTotal : "") + '</p><div class="bag-dice-row">';
   view.evilVals.forEach(function (v, i) {
-    html += markableDieHtml(v, evilStyle, "Dé maléfique", !!playedSet["e" + i], !view.hasRolled || rolling, false, "e" + i);
+    html += markableDieHtml(v, evilStyle, "Dé maléfique", !!playedSet["e" + i], !view.hasRolled || rolling, "e" + i);
   });
   html += "</div></div></div>";
   zone.innerHTML = html;
