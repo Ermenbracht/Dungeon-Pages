@@ -2430,14 +2430,14 @@ function buildViewer() {
 
   var content;
   if (isMix) {
-    content = '<div class="half-top"><img src="' + imgOf(topFiche) + '" alt="Feuille de jeu assemblée : haut héros et bas donjon, à annoter au Pencil" draggable="false" /></div>'
-      + '<div class="half-bottom"><img src="' + imgOf(botFiche) + '" alt="" draggable="false" /></div>'
+    content = '<div class="half-top"><img data-num="' + topFiche.num + '" src="' + imgOf(topFiche) + '" alt="Feuille de jeu assemblée : haut héros et bas donjon, à annoter au Pencil" draggable="false" /></div>'
+      + '<div class="half-bottom"><img data-num="' + botFiche.num + '" src="' + imgOf(botFiche) + '" alt="" draggable="false" /></div>'
       + '<div class="cut-dash" aria-hidden="true"></div>';
   } else if (region === "full") {
-    content = '<img class="sheet-img" src="' + imgOf(topFiche) + '" alt="Feuille de jeu à annoter au Pencil" draggable="false" />';
+    content = '<img class="sheet-img" data-num="' + topFiche.num + '" src="' + imgOf(topFiche) + '" alt="Feuille de jeu à annoter au Pencil" draggable="false" />';
   } else {
     var topPct = region === "bas" ? -(CUT_Y / (1 - CUT_Y)) * 100 : 0;
-    content = '<img class="sheet-img-abs" src="' + imgOf(topFiche) + '" alt="Partie de la feuille de jeu à annoter au Pencil" draggable="false" style="top:' + topPct + '%" />';
+    content = '<img class="sheet-img-abs" data-num="' + topFiche.num + '" src="' + imgOf(topFiche) + '" alt="Partie de la feuille de jeu à annoter au Pencil" draggable="false" style="top:' + topPct + '%" />';
   }
 
   main.innerHTML = '<div class="viewer-root"><div class="viewer-zone">'
@@ -2472,6 +2472,10 @@ function buildViewer() {
     V.size = { w: wrap.clientWidth, h: wrap.clientHeight };
     sizeInkCanvas();
     redrawInk();
+    /* La feuille a changé de taille (ouverture, zoom, rotation) :
+       si c'est une fiche PDF, on re-rend sa page à la résolution
+       du zoom courant pour qu'elle reste nette. */
+    scheduleHiRes();
   });
   V.ro.observe(wrap);
   var scObs = el("vscroll");
@@ -2492,6 +2496,7 @@ function buildViewer() {
   }
 }
 function teardownViewer() {
+  clearHiRes();
   if (V) {
     /* Traits ou historique pas encore écrits : on sauvegarde tout
        (annotations + annuler/refaire) avant de quitter la fiche. */
@@ -4204,6 +4209,124 @@ function pdfPageToDataURL(pdf, pageNum, targetWidth) {
       .then(function () { return canvas.toDataURL("image/jpeg", 0.85); });
   });
 }
+/* ---------------- Fiches PDF en haute résolution ----------------
+   Les fiches qui viennent d'un PDF sont d'abord converties en image
+   de 1200 px pour les listes et les cartes. Mais un PDF est
+   vectoriel : on garde donc aussi le fichier PDF lui-même (dans le
+   cache local, à côté des images), et la visionneuse re-rend la page
+   à la résolution qu'exige le zoom courant. La feuille reste nette
+   quand on zoome, comme dans un vrai lecteur PDF, au lieu d'étirer
+   l'image de base. Les annotations sont des traits vectoriels sur un
+   calque séparé : remplacer l'image du dessous ne les touche pas. */
+var PDF_BLOBS = {}; /* num -> Blob du PDF d'origine (fiches PDF seulement) */
+var PDF_DOCS = {};  /* num -> promesse du document pdf.js déjà ouvert */
+var HIRES = {};     /* num -> { w, url, busy, want } rendu haute résolution courant */
+var hiResTimer = null;
+function pdfDocForNum(num) {
+  if (!PDF_DOCS[num]) {
+    var blob = PDF_BLOBS[num];
+    if (!blob) return Promise.reject(new Error("no-pdf"));
+    PDF_DOCS[num] = pdfDocFromBlob(blob).catch(function (e) { delete PDF_DOCS[num]; throw e; });
+  }
+  return PDF_DOCS[num];
+}
+/* Rend la page 1 du PDF de la fiche à la largeur demandée et retourne
+   une URL d'objet JPEG. Budget de pixels plafonné : les très grands
+   canvas sont refusés ou vidés par Safari sur iPad. */
+function pdfRenderObjectURL(num, targetWidth) {
+  return pdfDocForNum(num).then(function (pdf) {
+    return pdf.getPage(1).then(function (page) {
+      var base = page.getViewport({ scale: 1 });
+      var scale = targetWidth / base.width;
+      var w = base.width * scale, h = base.height * scale;
+      var MAXPX = 16000000;
+      if (w * h > MAXPX) scale *= Math.sqrt(MAXPX / (w * h));
+      var vp = page.getViewport({ scale: scale });
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      return page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise
+        .then(function () {
+          return new Promise(function (resolve, reject) {
+            if (canvas.toBlob) {
+              canvas.toBlob(function (b) {
+                if (b) resolve({ url: URL.createObjectURL(b), w: canvas.width });
+                else reject(new Error("blob"));
+              }, "image/jpeg", 0.88);
+            } else {
+              resolve({ url: canvas.toDataURL("image/jpeg", 0.88), w: canvas.width });
+            }
+          });
+        });
+    });
+  });
+}
+function applyHiResImg(num) {
+  if (!V) return;
+  var wrap = el("vwrap");
+  var st = HIRES[num];
+  if (!wrap || !st || !st.url) return;
+  var imgs = wrap.querySelectorAll('img[data-num="' + num + '"]');
+  for (var i = 0; i < imgs.length; i++) {
+    if (imgs[i].src !== st.url) imgs[i].src = st.url;
+  }
+}
+function renderPdfHiRes(num, targetWidth) {
+  var st = HIRES[num] || (HIRES[num] = { w: 0, url: null, busy: false, want: 0, maxed: false });
+  if (targetWidth > st.want) st.want = targetWidth;
+  if (st.busy || st.maxed) return;
+  st.busy = true;
+  var tw = st.want;
+  pdfRenderObjectURL(num, tw).then(function (res) {
+    st.busy = false;
+    if (res) {
+      var old = st.url;
+      st.url = res.url;
+      st.w = res.w;
+      if (old && old !== res.url && old.indexOf("blob:") === 0) URL.revokeObjectURL(old);
+      applyHiResImg(num);
+      /* Le plafond de pixels du canvas a rogné le rendu demandé :
+         aller plus haut est impossible sur cet appareil, on marque
+         la fiche comme au maximum et on ne réessaie pas en boucle. */
+      if (res.w < tw) { st.maxed = true; st.want = res.w; }
+    }
+    if (!st.maxed && st.want > st.w) renderPdfHiRes(num, st.want);
+  }, function () { st.busy = false; });
+}
+/* Après un changement de taille de la feuille (zoom, rotation,
+   ouverture), vérifie chaque image de fiche PDF affichée : si le
+   zoom demande plus de pixels que le rendu courant n'en a, on
+   re-rend la page du PDF plus grand. Débounce court : pendant un
+   pincement, la largeur change en continu, on ne rend qu'à la fin. */
+function scheduleHiRes() {
+  if (hiResTimer) clearTimeout(hiResTimer);
+  hiResTimer = setTimeout(runHiRes, 160);
+}
+function runHiRes() {
+  hiResTimer = null;
+  if (!V) return;
+  var wrap = el("vwrap");
+  if (!wrap) return;
+  var dpr = window.devicePixelRatio || 1;
+  var imgs = wrap.querySelectorAll("img[data-num]");
+  for (var i = 0; i < imgs.length; i++) {
+    var num = imgs[i].getAttribute("data-num");
+    if (!PDF_BLOBS[num]) continue;
+    var st = HIRES[num];
+    var need = Math.ceil(imgs[i].clientWidth * dpr);
+    if (st && st.url && (st.w >= need || st.maxed)) { applyHiResImg(num); continue; }
+    if (need <= 1250) continue; /* l'image de base (1200 px) suffit */
+    renderPdfHiRes(num, Math.min(Math.ceil(need * 1.25), 4096));
+  }
+}
+function clearHiRes() {
+  if (hiResTimer) { clearTimeout(hiResTimer); hiResTimer = null; }
+  Object.keys(HIRES).forEach(function (num) {
+    var st = HIRES[num];
+    if (st && st.url && st.url.indexOf("blob:") === 0) URL.revokeObjectURL(st.url);
+  });
+  HIRES = {};
+}
 function driveFileBlob(id) {
   return driveFetch("drive/v3/files/" + id + "?alt=media").then(function (r) { return r.blob(); });
 }
@@ -4262,7 +4385,11 @@ function manifestOfJobs(folderId, jobs) {
   (jobs || []).slice().sort(function (a, b) { return a.num - b.num; }).forEach(function (job) {
     files[pad2(job.num)] = job.file.id + "@" + (job.file.modifiedTime || "");
   });
-  return { folder: folderId || "", files: files };
+  /* rv 2 : les fiches PDF sont aussi gardées en fichier d'origine
+     (zoom net). Un cache plus vieux n'a pas ce marqueur, son
+     empreinte diffère donc et les fiches se re-téléchargent une
+     fois, en arrière-plan, pour récupérer les PDF. */
+  return { folder: folderId || "", files: files, rv: 2 };
 }
 var fichesManifest = null;
 /* ---------------- Cache local des fiches (IndexedDB) ----------------
@@ -4275,11 +4402,13 @@ var FICHE_DB_NAME = "dungeon-pages-fiches-cache-v1";
 function ficheDbOpen() {
   return new Promise(function (resolve, reject) {
     if (!window.indexedDB) { reject(new Error("indexeddb")); return; }
-    var req = indexedDB.open(FICHE_DB_NAME, 1);
+    var req = indexedDB.open(FICHE_DB_NAME, 2);
     req.onupgradeneeded = function () {
       var db = req.result;
       if (!db.objectStoreNames.contains("fiches")) db.createObjectStore("fiches");
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+      /* v2 : les fichiers PDF d'origine, pour le re-rendu net au zoom. */
+      if (!db.objectStoreNames.contains("pdfs")) db.createObjectStore("pdfs");
     };
     req.onsuccess = function () { resolve(req.result); };
     req.onerror = function () { reject(req.error || new Error("indexeddb")); };
@@ -4309,6 +4438,22 @@ function cacheFiches(manifest) {
           Object.keys(IMGS).forEach(function (num) { fs.put(IMGS[num], num); });
           tx.objectStore("meta").put({ manifest: manifest, savedAt: new Date().toISOString() }, "state");
         });
+      }).then(function () {
+        /* Les PDF d'origine partent dans leur propre transaction :
+           si l'appareil refuse de les stocker, le cache des images,
+           lui, reste valide et l'app continue sans le zoom net. */
+        if (!db.objectStoreNames.contains("pdfs")) return;
+        var pKeysReq = null;
+        return idbTx(db, ["pdfs"], "readonly", function (tx) {
+          pKeysReq = tx.objectStore("pdfs").getAllKeys();
+        }).then(function () {
+          var pExisting = (pKeysReq && pKeysReq.result) || [];
+          return idbTx(db, ["pdfs"], "readwrite", function (tx) {
+            var ps = tx.objectStore("pdfs");
+            pExisting.forEach(function (k) { if (!PDF_BLOBS[k]) ps.delete(k); });
+            Object.keys(PDF_BLOBS).forEach(function (num) { ps.put(PDF_BLOBS[num], num); });
+          });
+        }).catch(function () {});
       }).then(function () { try { db.close(); } catch (e) {} });
     })
     .catch(function () {});
@@ -4331,15 +4476,32 @@ function loadCachedFiches() {
             if (c) { map[String(c.key)] = c.value; c.continue(); }
           };
         }).then(function () {
-          try { db.close(); } catch (e) {}
-          var nums = Object.keys(map);
-          if (!nums.length) return false;
-          IMGS = map;
-          fichesManifest = state.manifest;
-          FICHES = ALL_FICHES.filter(function (f) { return !!IMGS[f.num]; });
-          PLAYABLE = FICHES;
-          rebuildRulesPages();
-          return true;
+          /* Les PDF d'origine, quand ils ont pu être gardés : ils
+             servent au re-rendu net quand on zoome sur une fiche.
+             Leur absence n'empêche rien, l'image de base prend le
+             relais. */
+          var pLoad = Promise.resolve();
+          if (db.objectStoreNames.contains("pdfs")) {
+            pLoad = idbTx(db, ["pdfs"], "readonly", function (tx) {
+              var cur = tx.objectStore("pdfs").openCursor();
+              cur.onsuccess = function () {
+                var c = cur.result;
+                if (c) { PDF_BLOBS[String(c.key)] = c.value; c.continue(); }
+              };
+            }).catch(function () {});
+          }
+          return pLoad.then(function () {
+            try { db.close(); } catch (e) {}
+            var nums = Object.keys(map);
+            if (!nums.length) return false;
+            IMGS = map;
+            PDF_DOCS = {};
+            fichesManifest = state.manifest;
+            FICHES = ALL_FICHES.filter(function (f) { return !!IMGS[f.num]; });
+            PLAYABLE = FICHES;
+            rebuildRulesPages();
+            return true;
+          });
         });
       });
     })
@@ -4415,6 +4577,7 @@ function downloadFiches() {
         gateProgress(done, total, "Téléchargement depuis ton Drive… " + done + " / " + total);
       };
       var loaded = {};
+      var loadedBlobs = {};
       var queue = jobs.slice();
       var worker = function () {
         var job = queue.shift();
@@ -4422,6 +4585,9 @@ function downloadFiches() {
         return driveFileBlob(job.file.id)
           .then(function (blob) {
             if ((job.file.mimeType || "") === "application/pdf") {
+              /* On garde le PDF lui-même : la visionneuse s'en sert
+                 pour re-rendre la page nette à chaque niveau de zoom. */
+              loadedBlobs[pad2(job.num)] = blob;
               return pdfDocFromBlob(blob).then(function (pdf) { return pdfPageToDataURL(pdf, 1, 1200); });
             }
             return blobToDataURL(blob);
@@ -4443,6 +4609,8 @@ function downloadFiches() {
             return false;
           }
           IMGS = loaded;
+          PDF_BLOBS = loadedBlobs;
+          PDF_DOCS = {};
           FICHES = ALL_FICHES.filter(function (f) { return !!IMGS[f.num]; });
           PLAYABLE = FICHES;
           rebuildRulesPages();
