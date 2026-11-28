@@ -277,6 +277,8 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
   display: flex; align-items: stretch; gap: 0.75rem; border-radius: 0.75rem; padding: 0.875rem;
   color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
+.scard[data-card] { cursor: pointer; transition: box-shadow 0.15s; }
+.scard[data-card]:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
 .scard .simg { width: 3.5rem; flex-shrink: 0; border-radius: 0.5rem; object-fit: cover; object-position: top; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
 @media (min-width: 640px) { .scard .simg { width: 4rem; } }
 .scard .smid { flex: 1; min-width: 0; align-self: center; }
@@ -328,7 +330,12 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .btn-cream:hover { filter: brightness(0.95); background: var(--surface-2); }
 .search-row { margin-top: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .search-row .grow { min-width: 0; flex: 1 1 12rem; }
-.search-row .sort-wrap { flex: 0 0 auto; max-width: 100%; margin-right: 0.25rem; }
+.search-row .sort-wrap { flex: 0 0 auto; max-width: 100%; margin-right: 0.25rem; position: relative; }
+.sort-btn { height: 2.75rem; min-width: 14rem; max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--border-dark); background: var(--surface-dark); padding: 0 1rem; font-size: 0.9375rem; color: var(--text-on-dark); cursor: pointer; }
+.sort-btn .pv-chev { color: #a8905c; display: flex; flex-shrink: 0; }
+.sort-dd { left: auto; right: 0; width: 16.5rem; }
+.sort-dd .pv-dd-row { font-size: 0.9375rem; padding: 0.5rem; }
+.sort-dd-label { flex: 1; min-width: 0; }
 .sort-select { height: 2.75rem; min-width: 14rem; max-width: 100%; border-radius: 0.5rem; border: 1px solid var(--border-dark); background: var(--surface-dark); padding: 0 2.75rem 0 1rem; font-size: 0.9375rem; color: var(--text-on-dark); appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8905c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; background-size: 1rem; }
 .empty-msg { margin: 1rem 0 0; line-height: 1.625; color: var(--dim-on-dark); }
 
@@ -338,6 +345,11 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .regles-head .section-h, .regles .section-h { border-bottom: none; padding-bottom: 0; box-shadow: none; }
 .btn-ref { height: 2.25rem; padding: 0 0.875rem; font-size: 0.875rem; font-weight: 500; flex-shrink: 0; }
 .rules-scroll { margin-top: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+/* Zoom des Règlements : + et − fixes en bas à droite, seulement en
+   mode Ordinateur (écran large). Sur tablette et téléphone, le
+   pincement et le défilement suffisent, les boutons restent cachés. */
+.rules-zoom { position: fixed; right: 1.25rem; bottom: 1rem; z-index: 40; display: none; gap: 0.5rem; }
+@media (min-width: 1024px) { .rules-zoom { display: flex; } }
 .rules-inner { margin: 0 auto; width: 100%; max-width: 48rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .rules-inner img { width: 100%; border-radius: 0.5rem; background: #fff; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4); display: block; }
 
@@ -940,6 +952,8 @@ function seedSave() {
     playCounts: { "03": 1, "37": 1, "69": 1 },
     annotations: {},
     annotHistory: {},
+    annotTimes: {},
+    deletedIds: {},
     updatedAt: new Date().toISOString()
   };
 }
@@ -1015,6 +1029,22 @@ function normalizeSave(s) {
       if (undo.length || redo.length) out.annotHistory[k] = { undo: undo, redo: redo };
     });
   }
+  /* Heure de dernière modification de chaque fiche annotée : c'est
+     elle qui permet de fusionner les annotations de deux appareils
+     fiche par fiche au lieu d'écraser un côté avec l'autre. */
+  if (s.annotTimes && typeof s.annotTimes === "object") {
+    Object.keys(s.annotTimes).forEach(function (k) {
+      if (/^\d{2}$/.test(k) && typeof s.annotTimes[k] === "string") out.annotTimes[k] = s.annotTimes[k];
+    });
+  }
+  /* Parties supprimées sur un appareil : leurs identifiants restent
+     connus pour qu'une fusion ne les ressuscite pas depuis l'autre
+     appareil. */
+  if (s.deletedIds && typeof s.deletedIds === "object") {
+    Object.keys(s.deletedIds).forEach(function (k) {
+      if (typeof s.deletedIds[k] === "string") out.deletedIds[k] = s.deletedIds[k];
+    });
+  }
   if (s.updatedAt) out.updatedAt = s.updatedAt;
   return out;
 }
@@ -1069,6 +1099,8 @@ function startSession(title, kind, heroKey, dungeonKey) {
 function deleteSession(id) {
   var sess = getSession(id);
   save.sessions = save.sessions.filter(function (s) { return s.id !== id; });
+  if (!save.deletedIds) save.deletedIds = {};
+  save.deletedIds[id] = new Date().toISOString();
   /* L'historique annuler/refaire fait partie de la partie : il ne
      disparaît que quand la partie elle-même est effacée. */
   if (sess) {
@@ -1462,7 +1494,7 @@ function sessionCardHtml(s) {
       + "</div>";
   }
   var dungeonNum = s.kind === "mix" && s.dungeonKey ? s.dungeonKey : s.heroKey;
-  return '<div class="scard papier">'
+  return '<div class="scard papier" data-card="' + s.id + '">'
     + (heroFiche ? '<img class="simg" src="' + imgOf(heroFiche) + '" alt="" />' : "")
     + '<div class="smid"><div class="stitle-row"><p class="stitle">' + esc(nomPartie(s.title)) + "</p>"
     + '</div><p class="smeta snums">Héros ' + esc(s.heroKey) + " · Donjon " + esc(dungeonNum) + "</p>"
@@ -1472,6 +1504,21 @@ function sessionCardHtml(s) {
 }
 var confirmDeleteId = null;
 function bindSessionCards(container) {
+  /* Toute la bande de la partie est cliquable pour la reprendre,
+     pas seulement le bouton Reprendre. Les clics sur les boutons
+     de la carte (Reprendre, poubelle, Oui/Non de la confirmation)
+     gardent leur propre action et ne déclenchent pas ce raccourci,
+     et pendant la confirmation de suppression la bande ne
+     reprend rien. */
+  Array.prototype.forEach.call(container.querySelectorAll("[data-card]"), function (card) {
+    card.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
+      var id = card.getAttribute("data-card");
+      if (confirmDeleteId === id) return;
+      var s = getSession(id);
+      if (s) resumeSession(s);
+    });
+  });
   Array.prototype.forEach.call(container.querySelectorAll("[data-resume]"), function (b) {
     b.addEventListener("click", function () {
       var s = getSession(b.getAttribute("data-resume"));
@@ -1545,18 +1592,15 @@ function buildAventures(m) {
   m.innerHTML = head
     + '<div class="search-row"><div class="grow"><label class="sr-only" for="filtre-parties">Rechercher une partie par héros ou donjon</label>'
     + '<input id="filtre-parties" type="search" class="search-input" placeholder="Rechercher une partie par héros ou donjon…" value="' + esc(S.sessionFilter) + '" /></div>'
-    + '<div class="sort-wrap"><label class="sr-only" for="tri-parties">Trier les parties</label>'
-    + '<select id="tri-parties" class="sort-select" aria-label="Trier les parties">'
-    + '<option value="recent"' + (S.sessionSort === "recent" ? " selected" : "") + ">Plus récentes d'abord</option>"
-    + '<option value="ancien"' + (S.sessionSort === "ancien" ? " selected" : "") + ">Plus anciennes d'abord</option>"
-    + '<option value="heros"' + (S.sessionSort === "heros" ? " selected" : "") + ">Par héros (A à Z)</option>"
-    + '<option value="donjon"' + (S.sessionSort === "donjon" ? " selected" : "") + ">Par donjon (A à Z)</option>"
-    + "</select></div></div>"
+    + '<div class="sort-wrap"><span class="sr-only" id="tri-label">Trier les parties</span>'
+    + '<button type="button" class="sort-btn" id="tri-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="tri-label tri-current">'
+    + '<span id="tri-current">' + esc(sortOptionLabel(S.sessionSort)) + '</span><span class="pv-chev" aria-hidden="true">' + icon("chevD", 16) + "</span></button>"
+    + '<div class="pv-dd sort-dd" id="tri-dd" role="listbox" aria-label="Trier les parties" hidden></div></div></div>'
     + '<div id="sessions-list"></div>'
     + avStackHtml()
     + "</section>";
   el("filtre-parties").addEventListener("input", function (e) { S.sessionFilter = e.target.value; updateSessionsList(); });
-  el("tri-parties").addEventListener("change", function (e) { S.sessionSort = e.target.value; updateSessionsList(); });
+  bindSortMenu();
   bindAvStack(m);
   updateSessionsList();
 }
@@ -1583,6 +1627,66 @@ function updateSessionsList() {
   box.innerHTML = '<div class="sessions-list" style="margin-top:1rem">' + list.map(sessionCardHtml).join("") + "</div>";
   bindSessionCards(box);
 }
+/* Menu de tri des parties : même menu déroulant custom que les
+   sélecteurs du mix (panneau .pv-dd, ligne active en surbrillance
+   avec crochet), au lieu du menu natif du navigateur. */
+var SORT_OPTIONS = [
+  { v: "recent", label: "Plus récentes d'abord" },
+  { v: "ancien", label: "Plus anciennes d'abord" },
+  { v: "heros", label: "Par héros (A à Z)" },
+  { v: "donjon", label: "Par donjon (A à Z)" }
+];
+function sortOptionLabel(v) {
+  for (var i = 0; i < SORT_OPTIONS.length; i++) if (SORT_OPTIONS[i].v === v) return SORT_OPTIONS[i].label;
+  return SORT_OPTIONS[0].label;
+}
+function renderSortRows() {
+  var dd = el("tri-dd");
+  if (!dd) return;
+  dd.innerHTML = SORT_OPTIONS.map(function (o) {
+    var cur = o.v === S.sessionSort;
+    return '<button type="button" class="pv-dd-row' + (cur ? " cur" : "") + '" data-sort="' + o.v + '" role="option" aria-selected="' + cur + '">'
+      + '<span class="sort-dd-label">' + esc(o.label) + "</span>"
+      + (cur ? '<span class="pv-dd-check" aria-hidden="true">' + icon("check", 15) + "</span>" : "")
+      + "</button>";
+  }).join("");
+  Array.prototype.forEach.call(dd.querySelectorAll("[data-sort]"), function (b) {
+    b.addEventListener("click", function () {
+      S.sessionSort = b.getAttribute("data-sort");
+      var cur = el("tri-current");
+      if (cur) cur.textContent = sortOptionLabel(S.sessionSort);
+      closeSortMenu();
+      renderSortRows();
+      updateSessionsList();
+    });
+  });
+}
+function closeSortMenu() {
+  var dd = el("tri-dd"), btn = el("tri-btn");
+  if (dd) dd.hidden = true;
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+function toggleSortMenu() {
+  var dd = el("tri-dd"), btn = el("tri-btn");
+  if (!dd || !btn) return;
+  if (dd.hidden) {
+    renderSortRows();
+    dd.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+  } else closeSortMenu();
+}
+var sortMenuDocBound = false;
+function bindSortMenu() {
+  var btn = el("tri-btn");
+  if (btn) btn.addEventListener("click", toggleSortMenu);
+  renderSortRows();
+  if (sortMenuDocBound) return;
+  sortMenuDocBound = true;
+  document.addEventListener("click", function (e) {
+    if (!e.target || !e.target.closest || !e.target.closest(".sort-wrap")) closeSortMenu();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSortMenu(); });
+}
 function refreshSessionLists() {
   if (S.view === "accueil" && !S.selection) renderHomeSessions();
   if (S.view === "enjeu" && !S.selection) {
@@ -1590,19 +1694,44 @@ function refreshSessionLists() {
     else if (el("mainview")) buildAventures(el("mainview"));
   }
 }
+/* Zoom des pages de Règlements (+ et − en bas à droite, affichés
+   seulement en mode Ordinateur, voir le CSS .rules-zoom) : la
+   colonne des pages s'élargit ou se rétrécit par paliers. */
+var rulesZoom = 1;
+function applyRulesZoom() {
+  var inner = document.querySelector(".rules-inner");
+  var sc = document.querySelector(".rules-scroll");
+  if (inner) {
+    inner.style.width = Math.round(48 * rulesZoom * 100) / 100 + "rem";
+    inner.style.maxWidth = "none";
+    inner.style.margin = rulesZoom > 1 ? "0" : "0 auto";
+  }
+  if (sc) sc.style.overflowX = rulesZoom > 1 ? "auto" : "";
+  var zo = el("rules-zout"), zi = el("rules-zin");
+  if (zo) zo.disabled = rulesZoom <= 0.5;
+  if (zi) zi.disabled = rulesZoom >= 2.2;
+}
+function zoomRulesBy(factor) {
+  var next = Math.min(2.2, Math.max(0.5, Math.round(rulesZoom * factor * 100) / 100));
+  if (next === rulesZoom) return;
+  rulesZoom = next;
+  applyRulesZoom();
+}
 function buildRegles(m) {
-  m.innerHTML = '<section class="regles"><div class="regles-head"><h2 class="section-h">Règlements</h2>'
-    + '<button type="button" class="btn-dark btn-ref" id="btn-reference">Référence</button></div>'
+  m.innerHTML = '<section class="regles">'
     + '<div class="rules-scroll"><div class="rules-inner">'
     + RULES_PAGES.map(function (r, i) {
         return '<img src="' + r.image + '" alt="' + (r.page === 8 ? "Référence des icônes du livret des règles Dungeon Pages" : "Livret des règles Dungeon Pages, page " + r.page) + '" loading="' + (i === 0 ? "eager" : "lazy") + '" />';
       }).join("")
     + (RULES_PAGES.length ? "" : '<p class="home-empty">Aucune page de Règlements disponible.</p>')
-    + "</div></div></section>";
-  el("btn-reference").addEventListener("click", function () {
-    reglementsScrollY = 0;
-    scrollTop();
-  });
+    + "</div></div>"
+    + '<div class="rules-zoom" id="rules-zoom"><button type="button" class="undo-btn" id="rules-zout" aria-label="Dézoomer les Règlements">' + icon("minus", 20) + '</button>'
+    + '<button type="button" class="undo-btn" id="rules-zin" aria-label="Zoomer les Règlements">' + icon("plus", 20) + "</button></div>"
+    + "</section>";
+  var rzi = el("rules-zin"), rzo = el("rules-zout");
+  if (rzi) rzi.addEventListener("click", function () { zoomRulesBy(1.2); });
+  if (rzo) rzo.addEventListener("click", function () { zoomRulesBy(1 / 1.2); });
+  applyRulesZoom();
 }
 
 /* ---------------- Mix (accueil) ---------------- */
@@ -2453,6 +2582,10 @@ function flushAnnotations() {
   V.dirty = false;
   save.annotations[V.topKey] = V.strokesA;
   if (V.isMix && V.botKey) save.annotations[V.botKey] = V.strokesB;
+  if (!save.annotTimes) save.annotTimes = {};
+  var annotNow = new Date().toISOString();
+  save.annotTimes[V.topKey] = annotNow;
+  if (V.isMix && V.botKey) save.annotTimes[V.botKey] = annotNow;
   /* L'historique annuler/refaire part dans la même sauvegarde que
      les traits : après un reload ou une reconnexion, le back enlève
      le dernier trait et le forward le remet, comme avant. */
@@ -2818,7 +2951,7 @@ function closeStartedFiche() {
   void bar.offsetWidth;
   bar.style.transition = "width 1.7s linear";
   bar.style.width = "100%";
-  var pushed = toDrive ? pushToDrive() : Promise.resolve(null);
+  var pushed = toDrive ? syncNow() : Promise.resolve(null);
   var readTime = new Promise(function (res) { setTimeout(res, 1800); });
   Promise.all([pushed, readTime]).then(function (r) {
     var ok = r[0];
@@ -3343,14 +3476,16 @@ window.addEventListener("resize", function () {
    configuration locale. La portée drive.readonly est indispensable :
    avec drive.file seul, l'API refuse de lister le contenu d'un dossier
    existant, ce qui rendait les fiches introuvables. Ensuite chaque
-   modification locale est repoussée automatiquement dans le dossier
-   des sauvegardes (délai 1,5 s). À la connexion : on cherche la
-   sauvegarde dans ce dossier, la plus récente (updatedAt) gagne. */
+   modification locale déclenche un cycle de synchro (délai 1,5 s) :
+   relecture du fichier du Drive, fusion avec l'état local (voir
+   mergeSaves), puis envoi du résultat fusionné. Une partie commencée
+   sur un appareil se continue donc sur l'autre, et rien de ce qui est
+   fait sur un appareil n'écrase ce qui a été fait sur l'autre. */
 var DRIVE_CLIENT_ID = "";
 var DRIVE_FILE_NAME = "dungeon-pages-save.json";
 var FICHES_FOLDER_NAME = "Dungeon Pages FR";
 var SAVE_FOLDER_NAME = "Sauvegardes";
-var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false, dotState: "" };
+var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false, dotState: "", syncing: false, syncPromise: null, syncQueued: false, lastSyncAt: 0 };
 /* ---------------- Clé Client ID dans les mots de passe Chrome ----------------
    Le Client ID est présenté au navigateur comme un mot de passe
    (formulaires gate-cred-form / sync-cred-form : identifiant +
@@ -3448,7 +3583,7 @@ function scheduleDrivePush() {
   if (!driveFolder()) { setSyncStatus("dossier des sauvegardes non détecté", "busy"); return; }
   setSyncStatus("modifications en attente", "busy");
   clearTimeout(drive.timer);
-  drive.timer = setTimeout(pushToDrive, 1500);
+  drive.timer = setTimeout(function () { syncNow(); }, 1500);
 }
 function driveFetchRaw(path, opts) {
   var headers = {};
@@ -3477,8 +3612,18 @@ function driveFetch(path, opts) {
     : Promise.resolve();
   return pre.then(attempt).catch(function (err) {
     if (err && err.message === "401" && drive.connected) {
+      /* Avant le premier geste, jamais de nouvelle demande à
+         Google (elle ouvrirait sa fenêtre) : on déclare la session
+         expirée et la reconnexion repartira au premier toucher. */
+      if (!driveGestureSeen) {
+        drive.connected = false;
+        clearStoredDriveToken();
+        setSyncStatus("session Google expirée", "busy");
+        throw err;
+      }
       return requestDriveToken(false).then(attempt).catch(function () {
         drive.connected = false;
+        clearStoredDriveToken();
         setSyncStatus("session Google expirée", "busy");
         throw err;
       });
@@ -3502,7 +3647,7 @@ function findDriveFile() {
   var f = driveFolder();
   if (!f) return Promise.resolve(null);
   var q = "name='" + DRIVE_FILE_NAME + "' and '" + f.id + "' in parents and trashed=false";
-  return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&q=" + encodeURIComponent(q))
+  return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&q=" + encodeURIComponent(q))
     .then(function (r) { return r.json(); })
     .then(function (j) {
       if (j.files && j.files.length) { drive.fileId = j.files[0].id; return drive.fileId; }
@@ -3511,7 +3656,7 @@ function findDriveFile() {
          la sauvegarde vit à la racine ; on l'y retrouve au lieu d'en
          créer une nouvelle à chaque session. */
       var q2 = "name='" + DRIVE_FILE_NAME + "' and 'root' in parents and trashed=false";
-      return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&q=" + encodeURIComponent(q2))
+      return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&q=" + encodeURIComponent(q2))
         .then(function (r) { return r.json(); })
         .then(function (j2) { drive.fileId = j2.files && j2.files.length ? j2.files[0].id : null; return drive.fileId; });
     });
@@ -3575,24 +3720,136 @@ function pushToDrive() {
     .finally(function () { drive.pushing = false; drive.pushPromise = null; });
   return drive.pushPromise;
 }
+/* Fusion de deux sauvegardes (locale + Drive) au lieu du
+   remplacement complet d'avant, où le fichier entier le plus
+   récent écrasait l'autre : une partie commencée sur un appareil
+   n'apparaissait pas sur l'autre, et la moindre modification sur
+   un appareil effaçait la progression faite sur l'autre. Ici :
+   parties fusionnées une à une (par identifiant, la plus
+   récemment modifiée gagne), compteurs au maximum, annotations
+   choisies fiche par fiche selon leur heure de modification,
+   parties supprimées jamais ressuscitées. protectKeys : fiches
+   ouvertes dans le visionneur en ce moment, dont la copie locale
+   fait foi pendant l'édition. */
+function mergeSaves(local, remote, protectKeys) {
+  var out = seedSave();
+  var deleted = {};
+  [local.deletedIds || {}, remote.deletedIds || {}].forEach(function (d) {
+    Object.keys(d).forEach(function (id) {
+      if (!deleted[id] || d[id] > deleted[id]) deleted[id] = d[id];
+    });
+  });
+  out.deletedIds = deleted;
+  var byId = {};
+  [local, remote].forEach(function (side) {
+    (side.sessions || []).forEach(function (s) {
+      var tomb = deleted[s.id];
+      if (tomb && (s.updatedAt || "") <= tomb) return;
+      var cur = byId[s.id];
+      if (!cur || (s.updatedAt || "") > (cur.updatedAt || "")) byId[s.id] = s;
+    });
+  });
+  out.sessions = Object.keys(byId).map(function (id) { return byId[id]; });
+  var counts = {};
+  [local.playCounts || {}, remote.playCounts || {}].forEach(function (pc) {
+    Object.keys(pc).forEach(function (key) {
+      var v = typeof pc[key] === "number" ? pc[key] : 0;
+      if (counts[key] == null || v > counts[key]) counts[key] = v;
+    });
+  });
+  out.playCounts = counts;
+  var annotTimeOf = function (side, key) {
+    if (side.annotTimes && side.annotTimes[key]) return side.annotTimes[key];
+    return side.annotations && side.annotations[key] ? (side.updatedAt || "") : "";
+  };
+  var akeys = {};
+  Object.keys(local.annotations || {}).forEach(function (key) { akeys[key] = true; });
+  Object.keys(remote.annotations || {}).forEach(function (key) { akeys[key] = true; });
+  out.annotations = {};
+  out.annotTimes = {};
+  Object.keys(akeys).forEach(function (key) {
+    var tL = annotTimeOf(local, key), tR = annotTimeOf(remote, key);
+    var useLocal;
+    if (protectKeys && protectKeys[key]) useLocal = true;
+    else if (tL !== tR) useLocal = tL > tR;
+    else useLocal = (local.updatedAt || "") >= (remote.updatedAt || "");
+    var src = useLocal ? local : remote;
+    if (src.annotations && src.annotations[key]) out.annotations[key] = src.annotations[key];
+    var t = tL > tR ? tL : tR;
+    if (t && ((local.annotTimes && local.annotTimes[key]) || (remote.annotTimes && remote.annotTimes[key]))) out.annotTimes[key] = t;
+  });
+  var pairTimeOf = function (side, pair) {
+    var parts = pair.split("|");
+    var t = annotTimeOf(side, parts[0]);
+    if (parts[1]) { var t2 = annotTimeOf(side, parts[1]); if (t2 > t) t = t2; }
+    return t;
+  };
+  var hkeys = {};
+  Object.keys(local.annotHistory || {}).forEach(function (key) { hkeys[key] = true; });
+  Object.keys(remote.annotHistory || {}).forEach(function (key) { hkeys[key] = true; });
+  out.annotHistory = {};
+  Object.keys(hkeys).forEach(function (pair) {
+    var parts = pair.split("|");
+    var prot = protectKeys && (protectKeys[parts[0]] || (parts[1] && protectKeys[parts[1]]));
+    var tL = pairTimeOf(local, pair), tR = pairTimeOf(remote, pair);
+    var useLocal = prot ? true : (tL !== tR ? tL > tR : (local.updatedAt || "") >= (remote.updatedAt || ""));
+    var src = useLocal ? local : remote;
+    if (src.annotHistory && src.annotHistory[pair]) out.annotHistory[pair] = src.annotHistory[pair];
+  });
+  out.updatedAt = (local.updatedAt || "") > (remote.updatedAt || "") ? local.updatedAt : remote.updatedAt;
+  if (!out.updatedAt) out.updatedAt = new Date().toISOString();
+  return out;
+}
+/* Cycle de synchro complet : on relit le fichier du Drive, on
+   fusionne avec l'état local, puis on renvoie le résultat fusionné
+   s'il diffère de ce que le Drive a déjà. Comme chaque envoi passe
+   par cette relecture, un appareil n'écrase jamais les changements
+   d'un autre qu'il n'a pas encore vus. Retourne true si le Drive
+   est à jour à la fin du cycle. */
 function syncNow() {
-  findDriveFile()
+  if (drive.syncing && drive.syncPromise) { drive.syncQueued = true; return drive.syncPromise; }
+  if (!drive.connected || !driveFolder()) return Promise.resolve(false);
+  drive.syncing = true;
+  var finish = function (ok) {
+    drive.syncing = false;
+    drive.syncPromise = null;
+    drive.lastSyncAt = Date.now();
+    drive.pushPending = !ok;
+    if (drive.syncQueued) { drive.syncQueued = false; return syncNow(); }
+    return ok;
+  };
+  drive.syncPromise = findDriveFile()
     .then(pullFromDrive)
     .then(function (remote) {
-      if (remote && remote.updatedAt && (!save.updatedAt || remote.updatedAt > save.updatedAt)) {
-        drive.pushPending = false;
-        save = normalizeSave(remote);
+      var remoteN = remote && typeof remote === "object" && !remote.error ? normalizeSave(remote) : null;
+      if (!remoteN) return pushToDrive();
+      var protect = null;
+      if (typeof V !== "undefined" && V && V.topKey) {
+        protect = {};
+        protect[V.topKey] = true;
+        if (V.botKey) protect[V.botKey] = true;
+      }
+      var merged = mergeSaves(save, remoteN, protect);
+      var mergedJson = JSON.stringify(merged);
+      if (mergedJson !== JSON.stringify(save)) {
+        save = merged;
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
-        hydratedDiceFor = null;
-        onActiveSessionChanged();
+        if (!inPlay()) { hydratedDiceFor = null; onActiveSessionChanged(); }
         refreshSessionLists();
         updateFicheGrid();
-        setSyncStatus("sauvegarde distante chargée", "on");
-      } else {
-        pushToDrive();
       }
+      if (mergedJson === JSON.stringify(remoteN)) {
+        setSyncStatus("synchronisé · " + new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }), "on");
+        return true;
+      }
+      return pushToDrive();
     })
-    .catch(function (err) { setSyncStatus("Drive inaccessible" + (err && err.message ? " · " + err.message : ""), "busy"); });
+    .then(function (ok) { return finish(ok !== false); })
+    .catch(function (err) {
+      setSyncStatus("Drive inaccessible" + (err && err.message ? " · " + err.message : ""), "busy");
+      return finish(false);
+    });
+  return drive.syncPromise;
 }
 function loadGoogleScript(src) {
   return new Promise(function (resolve, reject) {
@@ -3635,6 +3892,16 @@ function requestDriveToken(interactive) {
             drive.renewTimer = setTimeout(function () {
               ensureDriveToken().catch(function () {});
             }, Math.max(60000, (secs - 240) * 1000));
+            /* Le jeton est gardé dans la configuration locale avec
+               son heure d'expiration : au prochain refresh, tant
+               qu'il est valide, la connexion repart directement
+               avec lui, sans rouvrir la moindre fenêtre Google. */
+            try {
+              var cfgT = loadCfg();
+              cfgT.driveToken = resp.access_token;
+              cfgT.driveTokenExp = drive.expiresAt;
+              storeCfg(cfgT);
+            } catch (e) {}
             resolve(resp.access_token);
           },
           error_callback: function () {
@@ -3654,20 +3921,75 @@ function ensureDriveToken() {
   if (drive.connected && drive.token && drive.expiresAt && Date.now() < drive.expiresAt) {
     return Promise.resolve(drive.token);
   }
+  if (restoreDriveToken()) return Promise.resolve(drive.token);
+  /* Aucune demande automatique avant le premier geste de
+     l'utilisateur sur la page : c'est ce qui empêche la fenêtre
+     de reconnexion Google de surgir toute seule à chaque refresh.
+     Le premier toucher ou clic relance la reconnexion silencieuse
+     (voir noteDriveGesture). */
+  if (!driveGestureSeen) return Promise.reject(new Error("gesture"));
   /* Jeton frais obtenu : un envoi en échec repart tout de suite,
      sans attendre la prochaine modification. */
   return requestDriveToken(false).then(function (t) { retryPendingPush(); return t; });
 }
+/* Jeton Google gardé dans la configuration locale : au refresh,
+   s'il est encore valide, la connexion repart tout de suite avec
+   lui et son renouvellement est reprogrammé, sans aucun appel à
+   Google. C'est ce qui fait que la connexion persiste d'un
+   refresh à l'autre. */
+function restoreDriveToken() {
+  var cfg = loadCfg();
+  if (!cfg.driveToken || !cfg.driveTokenExp) return false;
+  var left = cfg.driveTokenExp - Date.now();
+  if (left <= 15000) return false;
+  drive.token = cfg.driveToken;
+  drive.connected = true;
+  drive.expiresAt = cfg.driveTokenExp;
+  clearTimeout(drive.renewTimer);
+  drive.renewTimer = setTimeout(function () { ensureDriveToken().catch(function () {}); }, Math.max(30000, left - 240000));
+  return true;
+}
+function clearStoredDriveToken() {
+  var cfg = loadCfg();
+  if (cfg.driveToken || cfg.driveTokenExp) {
+    delete cfg.driveToken;
+    delete cfg.driveTokenExp;
+    storeCfg(cfg);
+  }
+}
+/* Premier geste de l'utilisateur sur la page : tant qu'il n'a pas
+   eu lieu, aucune demande de jeton automatique ne part. Dès le
+   premier toucher, clic ou touche, si un Client ID est connu et
+   que Google n'est pas connecté, la reconnexion silencieuse se
+   fait en arrière-plan. */
+var driveGestureSeen = false;
+function noteDriveGesture() {
+  if (driveGestureSeen) return;
+  driveGestureSeen = true;
+  if (clientId() && !drive.connected) silentReconnectAndRefresh();
+}
+document.addEventListener("pointerdown", noteDriveGesture);
+document.addEventListener("keydown", noteDriveGesture);
 /* Envoi en attente après un échec : il repart dès que la connexion
    Google remarche (reconnexion, renouvellement du jeton, retour
    dans l'onglet), jamais seulement à la prochaine modification. */
 function retryPendingPush() {
-  if (drive.pushPending && drive.connected && !drive.pushing && driveFolder()) pushToDrive();
+  if (drive.pushPending && drive.connected && !drive.syncing && driveFolder()) syncNow();
 }
 /* Quand l'onglet redevient visible après un long moment, on
-   rafraîchit le jeton en silence s'il a expiré entre-temps. */
+   rafraîchit le jeton en silence s'il a expiré entre-temps, et on
+   refait un cycle de synchro : ce qui a été joué sur un autre
+   appareil pendant ce temps apparaît ici, sans recharger la page.
+   Même chose quand la fenêtre reprend le focus. En pleine partie,
+   on ne touche à rien : la synchro se fera à la fermeture de la
+   fiche, qui envoie déjà tout dans le Drive. */
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && drive.connected) ensureDriveToken().then(retryPendingPush).catch(function () {});
+  if (document.hidden || !drive.connected) return;
+  ensureDriveToken().then(retryPendingPush).catch(function () {});
+  if (!inPlay() && Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
+});
+window.addEventListener("focus", function () {
+  if (drive.connected && !inPlay() && Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
 });
 function connectDrive() {
   var cid = clientId();
@@ -4044,6 +4366,21 @@ function refreshFichesIfChanged() {
 function silentReconnectAndRefresh() {
   if (!clientId()) { setSyncStatus("local seulement"); return; }
   if (!clientIdWellFormed(clientId())) { setSyncStatus(CLIENT_ID_FORMAT_MSG, "busy"); return; }
+  /* Jeton gardé localement encore valide : la connexion repart
+     avec lui, sans fenêtre Google ni nouvel appel d'autorisation. */
+  if (restoreDriveToken()) {
+    setSyncStatus("connecté", "on");
+    autoDetectFolders()
+      .then(function () {
+        if (driveFolder()) syncNow();
+        return refreshFichesIfChanged();
+      })
+      .catch(function () {});
+    return;
+  }
+  /* Pas encore de geste sur la page : on n'ouvre rien, la
+     reconnexion partira au premier toucher ou clic. */
+  if (!driveGestureSeen) { setSyncStatus("fiches en cache · Drive non joint", "busy"); return; }
   requestDriveToken(false)
     .then(function () {
       setSyncStatus("connecté", "on");
@@ -4156,6 +4493,7 @@ function gateConnect() {
     .catch(function () { gateStatus("Connexion refusée. Réessaie."); });
 }
 function gateInit() {
+  restoreDriveToken();
   var cfg = loadCfg();
   var ci = el("gate-client-id");
   if (ci && cfg.clientId) ci.value = cfg.clientId;
@@ -4181,7 +4519,7 @@ function gateInit() {
       gateStatus(CLIENT_ID_FORMAT_MSG);
     } else if (loadCfg().clientId) {
       gateStatus("Reconnexion à ton Google Drive…");
-      requestDriveToken(false)
+      ensureDriveToken()
         .then(function () {
           setSyncStatus("connecté", "on");
           gateStatus("Connecté. Recherche de tes dossiers dans ton Drive…");
