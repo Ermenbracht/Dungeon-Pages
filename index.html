@@ -158,8 +158,12 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .navbtn.active { background: var(--surface-dark); color: #e3c878; }
 .navbtn.off { opacity: 0.4; cursor: default; }
 .navbtn.off:hover { background: transparent; }
-.navbtn .sac-dot { position: absolute; right: 0.5rem; top: 0.5rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--gold); }
-.navbtn .dot { position: absolute; top: 0.3rem; right: 0.4rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #8a7c60; }
+/* Les pastilles (nuage, sac) sont ancrées sur l'icône elle-même, pas
+   sur le bouton : le bouton peut être large (flex en portrait) ou le
+   menu décalé (padding-left fs-x), la pastille reste sur l'icône. */
+.navbtn .icowrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.navbtn .sac-dot { position: absolute; right: -0.34rem; top: -0.28rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--gold); }
+.navbtn .dot { position: absolute; top: -0.28rem; right: -0.34rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #8a7c60; }
 .navbtn .dot.on { background: #7fc96b; }
 .navbtn .dot.busy { background: #e0b64f; }
 @media (min-width: 640px) {
@@ -619,11 +623,6 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
       <button type="button" data-apptheme="nuit" aria-pressed="false"><span class="tsw" style="background:#232c47"></span>Nuit</button>
       <button type="button" data-apptheme="foret" aria-pressed="false"><span class="tsw" style="background:#42582f"></span>Forêt</button>
       <button type="button" data-apptheme="braise" aria-pressed="false"><span class="tsw" style="background:#c2521e"></span>Braise</button>
-    </div>
-    <div class="row">
-      <button id="btn-export">Exporter</button>
-      <button id="btn-import">Importer</button>
-      <input type="file" id="file-import" accept="application/json,.json" hidden />
     </div>
     <div class="closeRow"><button id="sync-close">Fermer</button></div>
   </div>
@@ -1205,15 +1204,16 @@ function renderNav() {
   });
   var ip = inPlay();
   html += '<button type="button" class="navbtn' + (ip ? "" : " off") + '" id="nav-sac"' + (ip ? "" : ' aria-disabled="true"') + ">"
-    + icon("backpack", 16) + '<span class="lbl">Sac de dés</span>'
+    + '<span class="icowrap">' + icon("backpack", 16)
     + (ip && activeSession() ? '<span class="sac-dot" aria-hidden="true"></span>' : "")
+    + '</span><span class="lbl">Sac de dés</span>'
     + "</button>";
   if (showFsBtn) {
     html += '<button type="button" class="navbtn fs-only" id="nav-fs" aria-pressed="' + fsState + '" aria-label="Plein écran">'
       + icon(fsState ? "minimize" : "maximize", 18) + "</button>";
   }
   html += '<button type="button" class="navbtn" id="nav-cloud" aria-label="Réglages">'
-    + icon("cloud", 16) + '<span class="dot" id="cloud-dot"></span></button>';
+    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot" id="cloud-dot"></span></span></button>';
   nav.innerHTML = html;
   Array.prototype.forEach.call(nav.querySelectorAll("[data-nav]"), function (b) {
     b.addEventListener("click", function () { navTo(b.getAttribute("data-nav")); });
@@ -2888,64 +2888,6 @@ window.addEventListener("resize", function () {
   if (V) { /* le ResizeObserver de la feuille suit déjà */ }
 });
 
-/* ---------------- Export / Import ---------------- */
-function exportData() {
-  var out = {
-    app: "Dungeon Pages", backupVersion: 2, exportedAt: new Date().toISOString(),
-    sessions: save.sessions,
-    playCounts: Object.keys(save.playCounts).map(function (k) { return { ficheKey: k, count: save.playCounts[k] }; }),
-    annotations: save.annotations
-  };
-  var blob = new Blob([JSON.stringify(out, null, 1)], { type: "application/json" });
-  var a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "dungeon-pages-save.json";
-  a.click();
-  setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-}
-function importData(obj) {
-  if (!obj) return false;
-  var s = seedSave();
-  if (Array.isArray(obj.sessions)) s.sessions = obj.sessions;
-  if (Array.isArray(obj.playCounts)) obj.playCounts.forEach(function (p) { s.playCounts[p.ficheKey] = p.count; });
-  else if (obj.playCounts && typeof obj.playCounts === "object") s.playCounts = obj.playCounts;
-  if (obj.annotations) s.annotations = obj.annotations;
-  /* Ancien format : les dés vivaient dans une table séparée, par partie. */
-  if (obj.dice) {
-    s.sessions.forEach(function (sess) {
-      var d = obj.dice[sess.id];
-      if (!d) return;
-      sess.state = Object.assign(defaultGameState(sess.kind === "mix" ? sess.dungeonKey : sess.heroKey), sess.state || {});
-      if (d.goodCount != null) sess.state.goodCount = d.goodCount;
-      if (d.evilCount != null) sess.state.evilCount = d.evilCount;
-      sess.state.dice = {
-        good: d.good || [], evil: d.evil || [],
-        rolled: !!(d.good && d.good.length), played: []
-      };
-    });
-  }
-  save = normalizeSave(s);
-  persist();
-  hydratedDiceFor = null;
-  onActiveSessionChanged();
-  refreshSessionLists();
-  updateFicheGrid();
-  return true;
-}
-el("btn-export").addEventListener("click", exportData);
-el("btn-import").addEventListener("click", function () { el("file-import").click(); });
-el("file-import").addEventListener("change", function (e) {
-  var f = e.target.files[0];
-  if (!f) return;
-  var r = new FileReader();
-  r.onload = function () {
-    try { importData(JSON.parse(r.result)); setSyncStatus("importé"); }
-    catch (err) { setSyncStatus("fichier illisible"); }
-  };
-  r.readAsText(f);
-  e.target.value = "";
-});
-
 /* ---------------- Synchro Google Drive ----------------
    Flux : Google Identity Services (jeton OAuth, portées drive.readonly
    + drive.file), fichier JSON unique de sauvegarde. Aucun sélecteur de
@@ -3072,13 +3014,35 @@ function driveFetch(path, opts) {
     throw err;
   });
 }
+/* Erreur Drive lisible : le vrai message de l'API Google, sa raison
+   et le code HTTP, affichés tels quels dans Réglages au lieu d'un
+   « échec d'envoi » générique qui ne dit pas pourquoi ça casse. */
+function driveApiError(status, j) {
+  var g = (j && j.error) || null;
+  var reason = g && g.errors && g.errors[0] && g.errors[0].reason;
+  var msg = (g && g.message) || ("HTTP " + status);
+  var err = new Error(msg + (reason ? " · " + reason : "") + " · HTTP " + status);
+  err.status = status;
+  err.reason = reason || "";
+  return err;
+}
 function findDriveFile() {
   var f = driveFolder();
   if (!f) return Promise.resolve(null);
   var q = "name='" + DRIVE_FILE_NAME + "' and '" + f.id + "' in parents and trashed=false";
   return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&q=" + encodeURIComponent(q))
     .then(function (r) { return r.json(); })
-    .then(function (j) { drive.fileId = j.files && j.files.length ? j.files[0].id : null; return drive.fileId; });
+    .then(function (j) {
+      if (j.files && j.files.length) { drive.fileId = j.files[0].id; return drive.fileId; }
+      /* Repli racine : si l'écriture dans le dossier détecté a déjà
+         été refusée (dossier pas créé par l'app, portée drive.file),
+         la sauvegarde vit à la racine ; on l'y retrouve au lieu d'en
+         créer une nouvelle à chaque session. */
+      var q2 = "name='" + DRIVE_FILE_NAME + "' and 'root' in parents and trashed=false";
+      return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&q=" + encodeURIComponent(q2))
+        .then(function (r) { return r.json(); })
+        .then(function (j2) { drive.fileId = j2.files && j2.files.length ? j2.files[0].id : null; return drive.fileId; });
+    });
 }
 function pullFromDrive() {
   if (!drive.fileId) return Promise.resolve(null);
@@ -3103,18 +3067,27 @@ function pushToDrive() {
       ? "upload/drive/v3/files/" + drive.fileId + "?uploadType=multipart"
       : "upload/drive/v3/files?uploadType=multipart";
     return driveFetch(url, { method: drive.fileId ? "PATCH" : "POST", body: form })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (!j || !j.id) throw new Error((j && j.error && j.error.message) || "upload");
-        drive.fileId = j.id;
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (!r.ok || !j || !j.id) throw driveApiError(r.status, j);
+          drive.fileId = j.id;
+        });
       });
   };
   drive.pushPromise = send([f.id])
-    .catch(function () {
-      /* Repli : si l'écriture dans le dossier détecté est refusée, on
-         crée le fichier de sauvegarde à la racine du Drive plutôt que
-         de perdre la synchro. */
-      if (drive.fileId) throw new Error("upload");
+    .catch(function (err) {
+      /* Fichier existant pas modifiable par l'app (403/404 : avec la
+         portée drive.file, un fichier créé à la main ou par une autre
+         app se lit mais ne s'écrit pas) : on repart sur un fichier
+         neuf créé par l'app, dans le dossier, sinon à la racine. */
+      if (drive.fileId && (err.status === 403 || err.status === 404)) {
+        drive.fileId = null;
+        return send([f.id]).catch(function () { return send(null); });
+      }
+      /* Repli : si l'écriture dans le dossier détecté est refusée
+         (dossier pas créé par l'app), on crée le fichier de sauvegarde
+         à la racine du Drive plutôt que de perdre la synchro. */
+      if (drive.fileId) throw err;
       return send(null);
     })
     .then(function () {
@@ -3122,7 +3095,11 @@ function pushToDrive() {
       setSyncStatus("synchronisé · " + new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }), "on");
       return true;
     })
-    .catch(function () { drive.pushPending = true; setSyncStatus("échec d'envoi · nouvel essai dès que la connexion revient", "busy"); return false; })
+    .catch(function (err) {
+      drive.pushPending = true;
+      setSyncStatus("échec d'envoi · " + ((err && err.message) || "erreur inconnue"), "busy");
+      return false;
+    })
     .finally(function () { drive.pushing = false; drive.pushPromise = null; });
   return drive.pushPromise;
 }
@@ -3143,7 +3120,7 @@ function syncNow() {
         pushToDrive();
       }
     })
-    .catch(function () { setSyncStatus("Drive inaccessible"); });
+    .catch(function (err) { setSyncStatus("Drive inaccessible" + (err && err.message ? " · " + err.message : "")); });
 }
 function loadGoogleScript(src) {
   return new Promise(function (resolve, reject) {
@@ -3236,7 +3213,7 @@ function connectDrive() {
       if (driveFolder()) syncNow();
       else setSyncStatus("connecté · dossier « " + SAVE_FOLDER_NAME + " » introuvable", "busy");
     })
-    .catch(function () { setSyncStatus("connexion refusée"); });
+    .catch(function (err) { setSyncStatus("connexion refusée" + (err && err.message ? " · " + err.message : "")); });
 }
 /* ---------------- Détection automatique des dossiers ----------------
    Aucun choix demandé à l'utilisateur : l'app cherche dans son Drive
@@ -3320,10 +3297,11 @@ function createDriveFolder(name) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: name, mimeType: "application/vnd.google-apps.folder" })
   })
-    .then(function (r) { return r.json(); })
-    .then(function (j) {
-      if (!j || !j.id) throw new Error("create-folder");
-      return { id: j.id, name: j.name || name };
+    .then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok || !j || !j.id) throw driveApiError(r.status, j);
+        return { id: j.id, name: j.name || name };
+      });
     });
 }
 function detectSaveFolder() {
