@@ -250,8 +250,8 @@ input, select { font: inherit; }
 
 /* ---------- Règlements ---------- */
 .regles { padding: 1.5rem 0 1rem; }
-.regles-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.5rem; }
-.regles-head .section-h { border-bottom: none; padding-bottom: 0; }
+.regles-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.5rem; border-bottom: none; box-shadow: none; }
+.regles-head .section-h, .regles .section-h { border-bottom: none; padding-bottom: 0; box-shadow: none; }
 .btn-ref { height: 2.25rem; padding: 0 0.875rem; font-size: 0.875rem; font-weight: 500; flex-shrink: 0; }
 .rules-scroll { margin-top: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 .rules-inner { margin: 0 auto; width: 100%; max-width: 48rem; display: flex; flex-direction: column; gap: 0.75rem; }
@@ -260,18 +260,18 @@ input, select { font: inherit; }
 /* ---------- Fiche ouverte ---------- */
 .selwrap { display: flex; flex-direction: column; height: calc(100dvh - 2.75rem - env(safe-area-inset-top, 0px)); }
 .selmain { min-height: 0; flex: 1; display: flex; }
-.previewbar { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; column-gap: 1.75rem; row-gap: 0.625rem; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); padding: 0.75rem 1.25rem; }
-.pv-x { height: 2.5rem; width: 2.5rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: background-color 0.15s; }
+.previewbar { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; column-gap: 2.5rem; row-gap: 0.875rem; border-bottom: 1px solid var(--border-dark); background: var(--surface-dark); padding: 1rem 1.5rem; }
+.pv-x { height: 2.75rem; width: 2.75rem; min-height: 2.75rem; min-width: 2.75rem; max-height: 2.75rem; max-width: 2.75rem; aspect-ratio: 1 / 1; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: var(--bg); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: background-color 0.15s; }
 .pv-x:hover { background: rgba(255, 255, 255, 0.1); }
-.pv-groups { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 2.25rem; row-gap: 0.625rem; }
-.pv-group { position: relative; display: grid; grid-template-columns: 2.5rem 2.5rem minmax(0, 1fr) 2.5rem; align-items: center; column-gap: 0.875rem; width: 22rem; max-width: 100%; flex-shrink: 0; }
-.pv-reroll { height: 2.5rem; width: 2.5rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: transparent; border: none; padding: 0; transition: background-color 0.15s, color 0.15s; }
+.pv-groups { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 3rem; row-gap: 0.875rem; }
+.pv-group { position: relative; display: grid; grid-template-columns: 2.75rem 2.75rem minmax(0, 1fr) 2.75rem; align-items: center; column-gap: 1.125rem; width: 24.5rem; max-width: 100%; flex-shrink: 0; }
+.pv-reroll { height: 2.75rem; width: 2.75rem; min-height: 2.75rem; min-width: 2.75rem; max-height: 2.75rem; max-width: 2.75rem; aspect-ratio: 1 / 1; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9999px; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: transparent; border: none; padding: 0; transition: background-color 0.15s, color 0.15s; }
 .pv-reroll:hover { background: rgba(255, 255, 255, 0.1); color: var(--text-on-dark); }
 .pv-who { min-width: 0; line-height: 1.25; margin: 0; }
 .pv-name { font-family: var(--font-display); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.025em; color: var(--text-on-dark); }
 .pv-name-lieu { font-family: var(--font-body); font-style: italic; text-transform: none; letter-spacing: normal; }
 .pv-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--dim-on-dark); }
-.pv-nav { height: 2.5rem; width: 2.5rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: transparent; border: none; padding: 0; transition: background-color 0.15s, color 0.15s; }
+.pv-nav { height: 2.75rem; width: 2.75rem; min-height: 2.75rem; min-width: 2.75rem; max-height: 2.75rem; max-width: 2.75rem; aspect-ratio: 1 / 1; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9999px; color: var(--dim-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); background: transparent; border: none; padding: 0; transition: background-color 0.15s, color 0.15s; }
 .pv-nav:hover { background: rgba(255, 255, 255, 0.1); color: var(--text-on-dark); }
 .pv-namebtn { display: flex; align-items: center; gap: 0.375rem; background: none; border: none; padding: 0.125rem 0; color: var(--text-on-dark); cursor: pointer; text-align: left; min-width: 0; max-width: 100%; }
 .pv-namebtn .pv-name { flex: 1; min-width: 0; }
@@ -289,7 +289,18 @@ input, select { font: inherit; }
 .pv-dd-name { font-family: var(--font-display); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.025em; }
 .pv-dd-name.lieu { font-family: var(--font-body); font-style: italic; text-transform: none; letter-spacing: normal; font-size: 0.875rem; }
 .pv-dd-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--dim-on-dark); }
-.pv-dd-played { flex-shrink: 0; color: #e3c878; display: flex; }
+.pv-dd-played { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 0.875rem; }
+.pv-dd-dot { display: block; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #c9a44e; }
+/* Barre d'aperçu sur écran étroit : le X et « Démarrer » gardent la
+   première rangée, les deux groupes héros/donjon passent dessous en
+   pleine largeur, noms visibles au lieu d'être coincés derrière le
+   bouton Démarrer. */
+@media (max-width: 560px) {
+  .previewbar { column-gap: 1rem; padding: 0.875rem 1rem; }
+  .pv-groups { flex: 1 1 100%; order: 3; column-gap: 1.5rem; }
+  .pv-group { width: 100%; }
+  .previewbar .btn-start { order: 2; margin-left: auto; }
+}
 .snums { font-weight: 600; color: var(--text); }
 .btn-full { height: 2.25rem; flex-shrink: 0; border-radius: 0.375rem; background: var(--bg); padding: 0 0.75rem; font-size: 0.75rem; font-weight: 500; color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; transition: background-color 0.15s; }
 .btn-full:hover { background: rgba(255, 255, 255, 0.1); }
@@ -393,7 +404,7 @@ input, select { font: inherit; }
 .step-btn:not(:disabled):hover { filter: brightness(0.95); }
 .step-btn:disabled { opacity: 0.4; }
 .step-val { width: 1.75rem; text-align: center; font-size: 1.125rem; font-weight: 600; }
-.minidie-group { display: flex; align-items: center; gap: 0.375rem; }
+.minidie-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
 .minidie { position: relative; height: 2.25rem; width: 2.25rem; flex-shrink: 0; border-radius: 0.375rem; border: none; padding: 0; min-height: 0; transition: filter 0.15s; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
 .minidie:hover { filter: brightness(1.1); }
 .minidie.sel { box-shadow: 0 0 0 2px var(--gold); }
@@ -616,12 +627,20 @@ var ERASER_SIZES = [
 var GOOD_DICE_STYLES = [
   { id: "marbre", label: "Marbre blanc", face: "linear-gradient(135deg, #fdfbf4 0%, #e9e2cf 55%, #f4efe0 100%)", pip: "#241d12", ring: "#c9b586" },
   { id: "ivoire", label: "Ivoire", face: "linear-gradient(135deg, #f6ecd2 0%, #e7d6ab 100%)", pip: "#1c1710", ring: "#b39b5e" },
-  { id: "pierre-bleue", label: "Pierre bleue", face: "linear-gradient(135deg, #c3d3dc 0%, #93a9b8 100%)", pip: "#16222b", ring: "#6e8899" }
+  { id: "pierre-bleue", label: "Pierre bleue", face: "linear-gradient(135deg, #c3d3dc 0%, #93a9b8 100%)", pip: "#16222b", ring: "#6e8899" },
+  { id: "neige", label: "Neige", face: "linear-gradient(135deg, #ffffff 0%, #dde5ea 100%)", pip: "#22303c", ring: "#aebfca" },
+  { id: "sable-dore", label: "Sable doré", face: "linear-gradient(135deg, #f3dfae 0%, #dbb96e 100%)", pip: "#3a2a10", ring: "#b08d3e" },
+  { id: "menthe", label: "Menthe pâle", face: "linear-gradient(135deg, #e3f0dd 0%, #b3cfa8 100%)", pip: "#1e3319", ring: "#7fae72" },
+  { id: "quartz-rose", label: "Quartz rose", face: "linear-gradient(135deg, #f7e3e0 0%, #e3b7b0 100%)", pip: "#402222", ring: "#bd857d" }
 ];
 var EVIL_DICE_STYLES = [
   { id: "noir-or", label: "Noir et or", face: "linear-gradient(135deg, #2e2822 0%, #131009 100%)", pip: "#e8b93c", ring: "#000000" },
   { id: "rouge-sang", label: "Rouge sang", face: "linear-gradient(135deg, #6d2323 0%, #3d1010 100%)", pip: "#f3d9c8", ring: "#2a0a0a" },
-  { id: "violet-nuit", label: "Violet nuit", face: "linear-gradient(135deg, #38294f 0%, #1d1430 100%)", pip: "#cdbcf2", ring: "#0f0a1c" }
+  { id: "violet-nuit", label: "Violet nuit", face: "linear-gradient(135deg, #38294f 0%, #1d1430 100%)", pip: "#cdbcf2", ring: "#0f0a1c" },
+  { id: "obsidienne", label: "Obsidienne", face: "linear-gradient(135deg, #26262b 0%, #060607 100%)", pip: "#d9d9de", ring: "#000000" },
+  { id: "braise", label: "Braise", face: "linear-gradient(135deg, #3a1d12 0%, #170a05 100%)", pip: "#f59e4c", ring: "#0d0502" },
+  { id: "abysse", label: "Abysse", face: "linear-gradient(135deg, #14423c 0%, #071e1a 100%)", pip: "#bfe8d8", ring: "#04120f" },
+  { id: "bronze-antique", label: "Bronze antique", face: "linear-gradient(135deg, #4c3a20 0%, #241806 100%)", pip: "#ecd28f", ring: "#120b02" }
 ];
 
 var ICONE = "assets/icones/";
@@ -657,8 +676,12 @@ var OBJETS_LEGENDE = [
   { label: "Gemme d'émeraude", effet: "Retournez un dé inutilisé.", img: ICONE + "emeraude.png" }
 ];
 
+/* État d'une NOUVELLE partie : 2 bons dés et 3 dés maléfiques au
+   départ, sac vide, looks par défaut. Tout changement fait dans le
+   sac (nombre de dés, objets, looks) est écrit dans l'état de CETTE
+   partie seulement et y reste ; les autres parties gardent le leur. */
 var DEFAULT_GAME_STATE = {
-  xp: 0, hp: 0, goodCount: 3, evilCount: 3,
+  xp: 0, hp: 0, goodCount: 2, evilCount: 3,
   goodStyle: "marbre", evilStyle: "noir-or", bag: [], dice: null
 };
 function defaultGameState() { return JSON.parse(JSON.stringify(DEFAULT_GAME_STATE)); }
@@ -673,7 +696,6 @@ var ICONS = {
   maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>',
   dices: '<rect width="12" height="12" x="2" y="10" rx="2" ry="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/>',
-  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -1185,7 +1207,7 @@ function sessionCardHtml(s) {
       + "</div></div>";
   } else {
     right = '<div class="sbtns">'
-      + '<button type="button" class="btn-accent btn-resume" data-resume="' + s.id + '">' + icon("play", 15) + "Reprendre</button>"
+      + '<button type="button" class="btn-accent btn-resume" data-resume="' + s.id + '">Reprendre</button>'
       + '<button type="button" class="btn-paper2 btn-trash" data-del="' + s.id + '" aria-label="Supprimer cette partie">' + icon("trash", 15) + "</button>"
       + "</div>";
   }
@@ -1548,9 +1570,11 @@ function buildSelection() {
   buildViewer();
 }
 /* Lignes d'un menu déroulant de la barre d'aperçu : toutes les fiches,
-   numérotées (01 à 70), la fiche en cours en surbrillance, un crochet
-   sur celles déjà jouées, et la fiche de l'autre moitié d'un mix
-   désactivée (on ne peut pas jouer la même fiche des deux côtés). */
+   numérotées (01 à 70). Une seule ligne a l'air sélectionnée : la
+   fiche en cours, en surbrillance. Les fiches déjà jouées portent un
+   simple point doré, un marqueur qui ne ressemble pas à une
+   sélection (pas de crochet). La fiche de l'autre moitié d'un mix
+   est désactivée (on ne peut pas jouer la même fiche des deux côtés). */
 function pvDdRows(kind, currentNum, otherNum) {
   return PLAYABLE.map(function (f) {
     var isCur = f.num === currentNum;
@@ -1564,7 +1588,7 @@ function pvDdRows(kind, currentNum, otherNum) {
       + '<span class="pv-dd-main"><span class="pv-dd-name' + (kind === "donjon" ? " lieu" : "") + '">' + esc(name) + "</span>"
       + (sub ? '<span class="pv-dd-sub">' + esc(sub) + "</span>" : "")
       + "</span>"
-      + (played ? '<span class="pv-dd-played" title="Déjà jouée">' + icon("check", 14) + "</span>" : "")
+      + (played ? '<span class="pv-dd-played" title="Déjà jouée"><span class="pv-dd-dot" aria-hidden="true"></span></span>' : "")
       + "</button>";
   }).join("");
 }
