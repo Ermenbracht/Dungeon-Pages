@@ -437,6 +437,11 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .undo-btn { display: flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; border-radius: 9999px; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 20px 25px -5px rgba(0, 0, 0, 0.45); border: none; padding: 0; transition: filter 0.15s; }
 .undo-btn:not(:disabled):hover { filter: brightness(1.25); }
 .undo-btn:disabled { opacity: 0.5; }
+.undo-btn.on { background: var(--gold); color: #241d12; }
+.zoom-wrap { position: absolute; bottom: 1rem; right: 0.75rem; z-index: 10; display: none; gap: 0.5rem; }
+body.appareil-ordinateur .zoom-wrap { display: flex; }
+.sheet-wrap.hand-on { cursor: grab; }
+.sheet-wrap.hand-on:active { cursor: grabbing; }
 .viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 1.25rem 0.75rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
 .vf-in { margin: 0 auto; display: flex; max-width: 860px; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
 .vf-x { height: 2.25rem; width: 2.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.375rem; background: var(--surface-dark); color: var(--text-on-dark); border: none; padding: 0; transition: filter 0.15s; }
@@ -456,7 +461,9 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
 .eraser-btn:hover { filter: brightness(0.95); }
 
 /* ---------- Sac de dés ---------- */
-.bag-overlay { position: fixed; inset: 0; z-index: 60; }
+.bag-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.bag-dialog, .legend-dialog { pointer-events: auto; }
+#legend-backdrop { pointer-events: auto; }
 .bag-backdrop { position: absolute; inset: 0; height: 100%; width: 100%; cursor: default; background: rgba(0, 0, 0, 0.6); border: none; padding: 0; }
 .bag-dialog { position: absolute; left: 0.75rem; right: 0.75rem; margin: 0 auto; display: flex; max-height: calc(100dvh - 1.5rem); flex-direction: column; overflow: hidden; border-radius: 1rem; color: var(--text); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.4); top: max(0.75rem, env(safe-area-inset-top, 0px)); }
 @media (min-width: 640px) { .bag-dialog { left: 1.5rem; right: 1.5rem; } }
@@ -841,6 +848,7 @@ var ICONS = {
   mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
   eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
   grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+  hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   settings2: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
   minus: '<path d="M5 12h14"/>',
@@ -1229,7 +1237,7 @@ function renderNav() {
   var nav = el("mainnav");
   if (!nav) return;
   var html = "";
-  [["accueil", "Accueil", "grid"], ["enjeu", "Aventures", "swords"], ["reglements", "Règlements", "scroll"]].forEach(function (t) {
+  [["accueil", "Accueil", "grid"], ["reglements", "Règlements", "scroll"], ["enjeu", "Aventures", "swords"]].forEach(function (t) {
     var active = S.view === t[0] && !S.selection;
     html += '<button type="button" class="navbtn' + (active ? " active" : "") + '" data-nav="' + t[0] + '" aria-pressed="' + active + '">'
       + icon(t[2], 16) + '<span class="lbl">' + t[1] + "</span></button>";
@@ -2094,6 +2102,7 @@ function buildViewer() {
     current: null, currentTarget: "A", drawingPointer: null,
     touchPointers: new Map(), pan: null, pinch: null, dirty: false,
     baseWidth: null, lastTap: null, tapInfo: null,
+    handMode: false, mousePan: null,
     ro: null
   };
   V.histKey = annotHistoryKey(V.topKey, V.botKey);
@@ -2119,6 +2128,9 @@ function buildViewer() {
     + "</div></div>"
     + (started ? '<div class="undo-wrap"><button type="button" class="undo-btn" id="v-undo" aria-label="Annuler le dernier trait">' + icon("chevL", 22) + '</button>'
       + '<button type="button" class="undo-btn" id="v-redo" aria-label="Refaire le trait annulé">' + icon("chevR", 22) + "</button></div>" : "")
+    + (started ? '<div class="zoom-wrap"><button type="button" class="undo-btn" id="v-hand" aria-label="Main : déplacer la fiche en la glissant" aria-pressed="false">' + icon("hand", 22) + '</button>'
+      + '<button type="button" class="undo-btn" id="v-zout" aria-label="Dézoomer la fiche">' + icon("minus", 22) + '</button>'
+      + '<button type="button" class="undo-btn" id="v-zin" aria-label="Zoomer la fiche">' + icon("plus", 22) + "</button></div>" : "")
     + "</div>"
     + (started ? '<footer class="viewer-footer"><div class="vf-in" id="vtools"></div></footer>' : "")
     + "</div>";
@@ -2136,13 +2148,18 @@ function buildViewer() {
     V.size = { w: wrap.clientWidth, h: wrap.clientHeight };
     sizeInkCanvas();
     redrawInk();
+    updateZoomBtns();
   });
   V.ro.observe(wrap);
   if (started) {
     el("v-undo").addEventListener("click", viewerUndo);
     el("v-redo").addEventListener("click", viewerRedo);
+    el("v-hand").addEventListener("click", toggleHandMode);
+    el("v-zin").addEventListener("click", function () { sheetZoomStep(1.25); });
+    el("v-zout").addEventListener("click", function () { sheetZoomStep(0.8); });
     renderViewerTools();
     updateUndoBtns();
+    updateZoomBtns();
   }
 }
 function teardownViewer() {
@@ -2254,10 +2271,61 @@ function resetSheetZoom() {
   wrap.style.width = "";
   wrap.style.maxWidth = "";
   if (sc) { sc.scrollLeft = 0; sc.scrollTop = 0; }
+  updateZoomBtns();
+}
+/* Mode Ordinateur, bas à droite de la fiche (miroir des boutons
+   annuler/refaire en bas à gauche) : main pour glisser la fiche,
+   + et − pour zoomer par petits pas. Le dézoom ne descend jamais
+   sous le 100 % de base, comme le pincement tactile. */
+function updateZoomBtns() {
+  var zin = el("v-zin"), zout = el("v-zout");
+  if (!zin || !zout || !V) return;
+  var wrap = el("vwrap"), sc = el("vscroll");
+  if (!wrap) return;
+  var baseW = V.baseWidth || wrap.clientWidth;
+  var curW = V.wrapWidth != null ? V.wrapWidth : wrap.clientWidth;
+  zout.disabled = !(curW > baseW + 0.5);
+  zin.disabled = !!(sc && curW >= sc.clientWidth * 4 - 0.5);
+}
+function sheetZoomStep(factor) {
+  if (!V) return;
+  var wrap = el("vwrap"), sc = el("vscroll");
+  if (!wrap || !sc) return;
+  if (V.baseWidth == null && wrap.clientWidth) V.baseWidth = wrap.clientWidth;
+  var baseW = V.baseWidth || wrap.clientWidth;
+  var curW = V.wrapWidth != null ? V.wrapWidth : wrap.clientWidth;
+  var next = Math.min(sc.clientWidth * 4, Math.max(baseW, curW * factor));
+  if (next <= baseW + 0.5) { resetSheetZoom(); return; }
+  /* Le centre de la zone visible reste au même point de la feuille. */
+  var wr = wrap.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+  var fx = wr.width ? (sr.left + sr.width / 2 - wr.left) / wr.width : 0.5;
+  var fy = wr.height ? (sr.top + sr.height / 2 - wr.top) / wr.height : 0.5;
+  V.wrapWidth = next;
+  wrap.style.width = next + "px";
+  wrap.style.maxWidth = "none";
+  var nr = wrap.getBoundingClientRect();
+  sc.scrollLeft += (nr.left + fx * nr.width) - (sr.left + sr.width / 2);
+  sc.scrollTop += (nr.top + fy * nr.height) - (sr.top + sr.height / 2);
+  updateZoomBtns();
+}
+function toggleHandMode() {
+  if (!V) return;
+  V.handMode = !V.handMode;
+  var b = el("v-hand"), wrap = el("vwrap");
+  if (b) { b.classList.toggle("on", V.handMode); b.setAttribute("aria-pressed", String(V.handMode)); }
+  if (wrap) wrap.classList.toggle("hand-on", V.handMode);
 }
 function onViewerPointerDown(e) {
   if (!V) return;
   var wrap = el("vwrap");
+  /* Outil main (mode Ordinateur) : la souris glisse la fiche au lieu
+     de dessiner, tant que le bouton main est actif. */
+  if (V.handMode && e.pointerType === "mouse" && e.button === 0) {
+    e.preventDefault();
+    try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+    V.mousePan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    return;
+  }
   var isDrawPointer = V.started && (V.drawMode === "crayon"
     ? e.pointerType === "pen"
     : e.pointerType === "mouse" && e.button === 0);
@@ -2320,6 +2388,15 @@ function onViewerPointerMove(e) {
     redrawInk();
     return;
   }
+  if (V.mousePan && e.pointerId === V.mousePan.id) {
+    var scp = el("vscroll");
+    if (scp) {
+      scp.scrollLeft -= e.clientX - V.mousePan.x;
+      scp.scrollTop -= e.clientY - V.mousePan.y;
+    }
+    V.mousePan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    return;
+  }
   if (e.pointerType === "touch" && V.touchPointers.has(e.pointerId)) {
     V.touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     var sc = el("vscroll");
@@ -2370,6 +2447,7 @@ function endViewerStroke() {
 function onViewerPointerEnd(e) {
   if (!V) return;
   if (e.pointerId === V.drawingPointer) { endViewerStroke(); return; }
+  if (V.mousePan && e.pointerId === V.mousePan.id) { V.mousePan = null; return; }
   if (e.pointerType === "touch") {
     V.touchPointers.delete(e.pointerId);
     if (V.touchPointers.size < 2) V.pinch = null;
@@ -2665,13 +2743,11 @@ function renderBagAll() {
   var mount = el("bagmount");
   if (!mount) return;
   mount.innerHTML = '<div class="bag-overlay" id="bag-overlay">'
-    + '<button type="button" class="bag-backdrop" id="bag-backdrop" aria-label="Fermer le sac de dés"></button>'
-    + '<div class="bag-dialog papier" id="bag-dialog" role="dialog" aria-modal="true" aria-label="Sac de dés de la partie en cours">'
+    + '<div class="bag-dialog papier" id="bag-dialog" role="dialog" aria-modal="false" aria-label="Sac de dés de la partie en cours">'
     + '<div class="bag-head" id="bag-head"></div>'
     + '<div class="bag-body" id="bag-body" data-drag-scroll></div>'
     + "</div>"
     + '<div id="legendmount"></div></div>';
-  el("bag-backdrop").addEventListener("click", closeBag);
   var dialog = el("bag-dialog");
   bagDrag.elem = dialog;
   applyDragTransform(bagDrag);
