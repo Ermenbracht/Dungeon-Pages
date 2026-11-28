@@ -200,6 +200,7 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
   .viewer-scroll { padding: 0.75rem 1.25rem 0; }
   .viewer-footer { padding: 1.25rem 1.5rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
   .undo-wrap { left: 1.5rem; }
+  .sheet-zoom { right: 1.5rem; }
 }
 body.appareil-tablette #mainnav { padding: 0 1.25rem; }
 body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
@@ -460,9 +461,13 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .undo-btn:disabled { opacity: 0.5; }
 .undo-btn.on { background: var(--gold); color: #241d12; }
 
-.float-undo { position: absolute; z-index: 11; display: flex; gap: 0.375rem; pointer-events: auto; }
-.float-undo[hidden] { display: none; }
-.float-undo .undo-btn { height: 2.25rem; width: 2.25rem; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 10px 15px -3px rgba(0, 0, 0, 0.45); }
+/* Commandes de la feuille en bas à droite (main, −, +) : visibles
+   seulement en mode Souris, jamais en mode Crayon. La main déplace
+   la feuille, + et − zooment par paliers. */
+.sheet-zoom { position: absolute; bottom: 1rem; right: 1.25rem; z-index: 10; display: flex; gap: 0.5rem; }
+.sheet-zoom[hidden] { display: none; }
+.sheet-wrap.hand-on { cursor: grab; }
+.sheet-wrap.hand-on:active { cursor: grabbing; }
 
 .viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 1.25rem 1.25rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
 .vf-in { margin: 0 auto; display: flex; max-width: 860px; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
@@ -2265,6 +2270,7 @@ function buildViewer() {
     strokesB: isMix ? (save.annotations[botFiche.num] || []).slice() : [],
     tool: "pen", color: PEN_COLORS[0].value, penSize: "fin", eraserSize: "moyenne",
     drawMode: deviceMode() === "tablette" ? "crayon" : "souris", undoStack: [], redoStack: [],
+    handMode: false, handPan: null,
     wrapWidth: null, size: { w: 0, h: 0 },
     current: null, currentTarget: "A", drawingPointer: null,
     touchPointers: new Map(), pan: null, pinch: null, dirty: false,
@@ -2310,8 +2316,9 @@ function buildViewer() {
     + "</div></div>"
     + (started ? '<div class="undo-wrap"><button type="button" class="undo-btn" id="v-undo" aria-label="Annuler le dernier trait">' + icon("chevL", 22) + '</button>'
       + '<button type="button" class="undo-btn" id="v-redo" aria-label="Refaire le trait annulé">' + icon("chevR", 22) + "</button></div>" : "")
-    + (started ? '<div class="float-undo" id="v-fundo" hidden><button type="button" class="undo-btn" id="v-fundo-btn" aria-label="Annuler le dernier trait">' + icon("chevL", 18) + '</button>'
-      + '<button type="button" class="undo-btn" id="v-fredo-btn" aria-label="Refaire le trait annulé">' + icon("chevR", 18) + "</button></div>" : "")
+    + (started ? '<div class="sheet-zoom" id="v-sheetzoom"' + (V.drawMode === "souris" ? "" : " hidden") + '><button type="button" class="undo-btn" id="v-hand" aria-label="Main : déplacer la feuille au lieu d\'écrire" aria-pressed="false">' + icon("hand", 20) + '</button>'
+      + '<button type="button" class="undo-btn" id="v-zout" aria-label="Dézoomer la feuille">' + icon("minus", 20) + '</button>'
+      + '<button type="button" class="undo-btn" id="v-zin" aria-label="Zoomer la feuille">' + icon("plus", 20) + "</button></div>" : "")
 
     + "</div>"
     + (started ? '<footer class="viewer-footer"><div class="vf-in" id="vtools"></div></footer>' : "")
@@ -2341,10 +2348,14 @@ function buildViewer() {
   if (started) {
     el("v-undo").addEventListener("click", viewerUndo);
     el("v-redo").addEventListener("click", viewerRedo);
-    el("v-fundo-btn").addEventListener("click", viewerUndo);
-    el("v-fredo-btn").addEventListener("click", viewerRedo);
-    var scHide = el("vscroll");
-    if (scHide) scHide.addEventListener("scroll", hideFloatUndo, { passive: true });
+    el("v-hand").addEventListener("click", function () {
+      V.handMode = !V.handMode;
+      if (!V.handMode) V.handPan = null;
+      updateSheetZoom();
+    });
+    el("v-zin").addEventListener("click", function () { zoomSheetBy(1.3); });
+    el("v-zout").addEventListener("click", function () { zoomSheetBy(1 / 1.3); });
+    updateSheetZoom();
     renderViewerTools();
     updateUndoBtns();
   }
@@ -2494,16 +2505,57 @@ function resetSheetZoom() {
   var bw = sheetBaseWidth();
   if (bw) V.baseWidth = bw;
   applyWrapWidth();
-  hideFloatUndo();
   if (sc) { sc.scrollLeft = 0; sc.scrollTop = 0; }
+}
+/* Commandes de la feuille en bas à droite (main, −, +) : visibles
+   seulement en mode Souris. En mode Crayon, elles disparaissent et
+   la main active est désactivée du même coup. */
+function updateSheetZoom() {
+  var sz = el("v-sheetzoom");
+  if (!V) { if (sz) sz.hidden = true; return; }
+  if (V.drawMode !== "souris") { V.handMode = false; V.handPan = null; }
+  if (sz) sz.hidden = V.drawMode !== "souris";
+  var b = el("v-hand"), wrap = el("vwrap");
+  if (b) {
+    b.classList.toggle("on", !!V.handMode);
+    b.setAttribute("aria-pressed", V.handMode ? "true" : "false");
+  }
+  if (wrap) wrap.classList.toggle("hand-on", !!V.handMode);
+}
+/* Zoom par paliers des boutons + et − : le point de la feuille au
+   centre de la zone visible y reste. Dézoom bloqué à 100 % (pleine
+   hauteur), comme au pincement, jamais plus petit. */
+function zoomSheetBy(factor) {
+  if (!V) return;
+  var wrap = el("vwrap"), sc = el("vscroll");
+  if (!wrap || !sc) return;
+  var bw = sheetBaseWidth();
+  if (bw) V.baseWidth = bw;
+  var baseW = V.baseWidth || wrap.clientWidth;
+  var cur = V.wrapWidth != null ? V.wrapWidth : baseW;
+  var next = Math.min(sc.clientWidth * 4, Math.max(baseW, cur * factor));
+  if (next === cur) return;
+  var wr = wrap.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+  var fx = wr.width ? (sr.left + sr.width / 2 - wr.left) / wr.width : 0.5;
+  var fy = wr.height ? (sr.top + sr.height / 2 - wr.top) / wr.height : 0.5;
+  V.wrapWidth = next;
+  applyWrapWidth();
+  var nr = wrap.getBoundingClientRect();
+  sc.scrollLeft += (nr.left + fx * nr.width) - (sr.left + sr.width / 2);
+  sc.scrollTop += (nr.top + fy * nr.height) - (sr.top + sr.height / 2);
 }
 function onViewerPointerDown(e) {
   if (!V) return;
   var wrap = el("vwrap");
-  /* Dès que la feuille bouge ou qu'un nouveau trait commence, la
-     pastille annuler/refaire flottante se cache : sa position ne
-     correspondrait plus à l'endroit où on a écrit. */
-  hideFloatUndo();
+  /* Main active (mode Souris seulement, le groupe main/−/+ n'existe
+     pas en mode Crayon) : tout pointeur déplace la feuille au lieu
+     d'écrire, souris comme doigt. */
+  if (V.started && V.handMode && V.drawMode === "souris") {
+    e.preventDefault();
+    try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+    V.handPan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    return;
+  }
   /* Sélecteur Crayon/Souris : en mode Crayon, seul le Pencil
      (pointerType « pen ») écrit, le doigt (« touch ») tombe dans
      la branche tactile plus bas et sert à déplacer et zoomer la
@@ -2569,6 +2621,15 @@ function onViewerPointerDown(e) {
 }
 function onViewerPointerMove(e) {
   if (!V) return;
+  if (V.handPan && e.pointerId === V.handPan.id) {
+    var hsc = el("vscroll");
+    if (hsc) {
+      hsc.scrollLeft -= e.clientX - V.handPan.x;
+      hsc.scrollTop -= e.clientY - V.handPan.y;
+    }
+    V.handPan.x = e.clientX; V.handPan.y = e.clientY;
+    return;
+  }
   if (V.current && e.pointerId === V.drawingPointer) {
     var events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
     for (var i = 0; i < events.length; i++) {
@@ -2623,10 +2684,10 @@ function endViewerStroke() {
   V.redoStack = [];
   updateUndoBtns();
   markAnnotDirty();
-  showFloatUndo(cur);
 }
 function onViewerPointerEnd(e) {
   if (!V) return;
+  if (V.handPan && e.pointerId === V.handPan.id) { V.handPan = null; return; }
   if (e.pointerId === V.drawingPointer) { endViewerStroke(); return; }
   if (e.pointerType === "touch") {
     V.touchPointers.delete(e.pointerId);
@@ -2730,57 +2791,6 @@ function updateUndoBtns() {
     u.disabled = V.undoStack.length === 0;
     r.disabled = V.redoStack.length === 0;
   }
-  var fu = el("v-fundo-btn"), fr = el("v-fredo-btn");
-  if (fu && fr) {
-    fu.disabled = V.undoStack.length === 0;
-    fr.disabled = V.redoStack.length === 0;
-  }
-}
-/* Petite pastille annuler/refaire flottante (en plus des boutons du
-   bas, qui restent) : elle apparaît à la fin de chaque trait, pour
-   pouvoir annuler ou refaire sans descendre en bas de l'écran. Elle
-   se place au-dessus du trait ENTIER (sa boîte englobante, pas juste
-   son dernier point), centrée sur lui et avec une bonne distance,
-   pour ne jamais chevaucher ce qui vient d'être dessiné ; si le haut
-   de la zone est trop proche, elle passe sous le trait, à la même
-   distance. */
-function showFloatUndo(stroke) {
-  var pill = el("v-fundo"), wrap = el("vwrap");
-  if (!pill || !wrap || !V || !stroke || !stroke.points.length) return;
-  var zone = wrap.closest(".viewer-zone");
-  if (!zone) return;
-  var wr = wrap.getBoundingClientRect(), zr = zone.getBoundingClientRect();
-  if (!wr.width || !wr.height) return;
-  var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  stroke.points.forEach(function (pt) {
-    var fy = (pt.y - V.regionTop) / V.regionFrac;
-    if (pt.x < minX) minX = pt.x;
-    if (pt.x > maxX) maxX = pt.x;
-    if (fy < minY) minY = fy;
-    if (fy > maxY) maxY = fy;
-  });
-  var cx = wr.left + ((minX + maxX) / 2) * wr.width - zr.left;
-  var topY = wr.top + minY * wr.height - zr.top;
-  var botY = wr.top + maxY * wr.height - zr.top;
-  pill.hidden = false;
-  var pw = pill.offsetWidth || 92, ph = pill.offsetHeight || 36;
-  var GAP = 22;
-  cx = Math.min(Math.max(cx, pw / 2 + 6), Math.max(pw / 2 + 6, zr.width - pw / 2 - 6));
-  pill.style.left = cx + "px";
-  if (topY - GAP - ph >= 4) {
-    pill.style.top = (topY - GAP) + "px";
-    pill.style.transform = "translate(-50%, -100%)";
-  } else if (botY + GAP + ph <= zr.height - 4) {
-    pill.style.top = (botY + GAP) + "px";
-    pill.style.transform = "translate(-50%, 0)";
-  } else {
-    pill.style.top = "4px";
-    pill.style.transform = "translate(-50%, 0)";
-  }
-}
-function hideFloatUndo() {
-  var pill = el("v-fundo");
-  if (pill) pill.hidden = true;
 }
 /* Fermeture d'une fiche en cours par le X du bas : on écrit tout de
    suite (annotations, dés), on envoie dans le Drive sans attendre le
@@ -2869,6 +2879,9 @@ function renderViewerTools() {
   Array.prototype.forEach.call(t.querySelectorAll("[data-color]"), function (b) {
     b.addEventListener("click", function () { V.color = b.getAttribute("data-color"); renderViewerTools(); });
   });
+  /* Le groupe main/−/+ de la fiche suit le mode : visible en mode
+     Souris seulement, caché en mode Crayon. */
+  updateSheetZoom();
 }
 
 /* ---------------- Fenêtres déplaçables (sac et légende) ---------------- */
