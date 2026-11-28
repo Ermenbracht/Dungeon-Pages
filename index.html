@@ -41,6 +41,8 @@
   --accent: #b3402a;
   --accent-deep: #8f2f1e;
   --gold: #a97e2f;
+  --fond-a: rgba(23, 20, 15, 0.60);
+  --fond-b: rgba(16, 14, 10, 0.80);
   --font-display: "Nicolas", "Iowan Old Style", Georgia, serif;
   --font-logo: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --font-body: "Alegreya", "Iowan Old Style", Georgia, serif;
@@ -88,7 +90,7 @@ input, select { font: inherit; }
   min-height: 100vh;
   background-color: var(--bg);
   color: var(--text-on-dark);
-  background-image: linear-gradient(rgba(23, 20, 15, 0.60), rgba(16, 14, 10, 0.80)), var(--img-fond);
+  background-image: linear-gradient(var(--fond-a), var(--fond-b)), var(--img-fond);
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
@@ -110,15 +112,32 @@ body.appareil-tablette .navbar-wrap { top: var(--nav-h); }
 body.appareil-tablette .modal { padding-top: calc(1.2rem + var(--nav-h)); }
 body.appareil-tablette .bag-dialog,
 body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + var(--nav-h)); max-height: calc(100dvh - 1.5rem - var(--nav-h)); }
-/* Sélecteur d'appareil et thèmes des dés dans Réglages */
+/* Bandeau opaque de la hauteur du menu, fixé tout en haut de l'écran :
+   pendant le défilement, AUCUN contenu ne peut apparaître dans la zone
+   du flou iOS, au-dessus du menu. Le menu (z-index 40) reste juste sous
+   le bandeau (39) ; les fenêtres (60 et +) passent par-dessus. */
+body.appareil-tablette::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--nav-h);
+  background: var(--bg); z-index: 39; pointer-events: none;
+}
+/* La fiche ouverte occupe l'écran SOUS le décalage + le menu : sa
+   hauteur enlève les deux, sinon sa barre du bas déborde de la fenêtre. */
+body.appareil-tablette .selwrap { height: calc(100dvh - 2 * var(--nav-h)); }
+/* Sélecteur d'appareil et thème global dans Réglages */
 .mode-switch { display: flex; gap: 0.55rem; }
 .mode-switch button { flex: 1; }
 .modal .mode-switch button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .set-h { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; margin: 0.9rem 0 0.35rem; color: var(--text); }
 .set-sub { font-size: 0.9rem; color: var(--dim); margin: 0 0 0.5rem; }
-.set-theme-row { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.6rem; }
-.set-theme-lbl { font-size: 0.85rem; font-weight: 600; color: var(--dim); }
 .modal button.minidie { padding: 0; border: none; }
+/* Thème global de l'app (Réglages, menu nuage) : boutons, couleurs, fond.
+   Les variables vivent sur body, tout l'écran les hérite. */
+.theme-switch { flex-wrap: wrap; }
+.theme-switch button { flex: 1 1 34%; display: flex; align-items: center; justify-content: center; gap: 0.45rem; }
+.tsw { width: 0.85rem; height: 0.85rem; border-radius: 50%; flex-shrink: 0; border: 2px solid rgba(0, 0, 0, 0.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+body.theme-nuit { --bg: #10131d; --bg-deep: #090b12; --surface-dark: #1e2436; --border-dark: #3a4260; --accent: #cf5a33; --accent-deep: #a03e20; --gold: #c9a44e; --dim-on-dark: #a7adc2; --fond-a: rgba(13, 16, 27, 0.62); --fond-b: rgba(7, 9, 15, 0.85); }
+body.theme-foret { --bg: #121a10; --bg-deep: #0a1108; --surface-dark: #22301e; --border-dark: #3e5432; --accent: #66883a; --accent-deep: #4c6a2a; --gold: #b08d3e; --dim-on-dark: #a9bfa0; --fond-a: rgba(16, 25, 13, 0.62); --fond-b: rgba(8, 13, 6, 0.85); }
+body.theme-braise { --bg: #1d100b; --bg-deep: #120906; --surface-dark: #332016; --border-dark: #5c3a24; --accent: #c2521e; --accent-deep: #9a3d12; --gold: #c9973f; --dim-on-dark: #c4a88e; --fond-a: rgba(27, 14, 8, 0.60); --fond-b: rgba(16, 8, 4, 0.85); }
 /* Crochet de la ligne active dans les menus déroulants de l'aperçu */
 .pv-dd-row.cur { box-shadow: inset 0 0 0 1px rgba(227, 200, 120, 0.45); }
 .pv-dd-check { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 0.875rem; color: #e3c878; }
@@ -130,6 +149,11 @@ body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-ins
   position: relative; transition: background-color 0.15s;
 }
 .navbtn span.lbl { white-space: nowrap; }
+.navbtn.fs-only { flex: 0 0 2.75rem; }
+/* Plein écran sur tablette en mode bureau (Chrome iPad) : le X natif
+   pour quitter le plein écran flotte en haut à gauche et cache
+   « Accueil ». On décale tout le menu du haut vers la droite. */
+body.fs-x #mainnav { padding-left: 6.75rem; }
 .navbtn:hover { background: rgba(255, 255, 255, 0.1); }
 .navbtn.active { background: var(--surface-dark); color: #e3c878; }
 .navbtn.off { opacity: 0.4; cursor: default; }
@@ -361,7 +385,7 @@ body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-ins
 /* ---------- Visionneuse ---------- */
 .viewer-root { display: flex; height: 100%; flex-direction: column; flex: 1; min-width: 0; }
 .viewer-zone { position: relative; flex: 1; min-height: 0; }
-.viewer-scroll { position: absolute; inset: 0; overflow: auto; padding: 0.75rem 0.5rem 0; }
+.viewer-scroll { position: absolute; inset: 0; overflow: auto; padding: 0.75rem 0.5rem 0; touch-action: none; }
 .viewer-scroll.preview { padding-bottom: 0.75rem; }
 .sheet-wrap { position: relative; margin: 0 auto; width: 100%; max-width: 860px; user-select: none; -webkit-user-select: none; overflow: hidden; border-radius: 0.75rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6); touch-action: none; background: #fff; }
 .sheet-wrap img { -webkit-user-drag: none; }
@@ -538,7 +562,7 @@ body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-ins
     <form id="gate-cred-form" autocomplete="on">
       <div class="row">
         <input type="text" class="cred-user" name="username" autocomplete="username" value="Dungeon Pages" tabindex="-1" aria-hidden="true" />
-        <input type="password" id="gate-client-id" name="password" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="current-password" />
+        <input type="text" id="gate-client-id" name="password" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="current-password" />
       </div>
       <div class="row">
         <button id="btn-gate-connect" class="primary" type="submit">Se connecter à Google Drive</button>
@@ -569,7 +593,7 @@ body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-ins
     <form id="sync-cred-form" autocomplete="on">
       <div class="row">
         <input type="text" class="cred-user" name="username" autocomplete="username" value="Dungeon Pages" tabindex="-1" aria-hidden="true" />
-        <input type="password" id="drive-client-id" name="password" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="current-password" />
+        <input type="text" id="drive-client-id" name="password" placeholder="Client ID Google" aria-label="Client ID Google" autocomplete="current-password" />
         <button id="btn-drive-connect" class="primary" type="submit">Connecter</button>
       </div>
       <div class="row"><span class="status">La clé reste enregistrée sur cet appareil ; Chrome peut aussi la garder dans tes mots de passe.</span></div>
@@ -581,15 +605,21 @@ body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-ins
       <span class="status">Dossier des fiches : <b id="drive-fiches-folder-name">non détecté</b></span>
       <button id="btn-drive-detect">Relancer la détection</button>
     </div>
+    <div class="row">
+      <button type="button" id="btn-reset">Reset</button>
+    </div>
     <h3 class="set-h">Appareil</h3>
     <div class="row mode-switch" role="group" aria-label="Type d'appareil">
       <button type="button" id="mode-tablette" aria-pressed="false">Tablette</button>
       <button type="button" id="mode-ordinateur" aria-pressed="false">Ordinateur</button>
     </div>
-    <h3 class="set-h">Thèmes des dés</h3>
-    <p class="set-sub" id="themes-sub"></p>
-    <div class="set-theme-row"><span class="set-theme-lbl">Bons dés</span><div class="minidie-group" id="set-good-styles"></div></div>
-    <div class="set-theme-row"><span class="set-theme-lbl">Dés maléfiques</span><div class="minidie-group" id="set-evil-styles"></div></div>
+    <h3 class="set-h">Thème de l'app</h3>
+    <div class="row mode-switch theme-switch" role="group" aria-label="Thème de l'app">
+      <button type="button" data-apptheme="parchemin" aria-pressed="false"><span class="tsw" style="background:#b3402a"></span>Parchemin</button>
+      <button type="button" data-apptheme="nuit" aria-pressed="false"><span class="tsw" style="background:#232c47"></span>Nuit</button>
+      <button type="button" data-apptheme="foret" aria-pressed="false"><span class="tsw" style="background:#42582f"></span>Forêt</button>
+      <button type="button" data-apptheme="braise" aria-pressed="false"><span class="tsw" style="background:#c2521e"></span>Braise</button>
+    </div>
     <div class="row">
       <button id="btn-export">Exporter</button>
       <button id="btn-import">Importer</button>
@@ -1146,8 +1176,22 @@ function toggleFullscreen() {
     else if (elm.webkitRequestFullscreen) elm.webkitRequestFullscreen();
   } catch (e) {}
 }
-document.addEventListener("fullscreenchange", function () { fsState = isFullscreen(); renderNav(); });
-document.addEventListener("webkitfullscreenchange", function () { fsState = isFullscreen(); renderNav(); });
+document.addEventListener("fullscreenchange", function () { fsState = isFullscreen(); applyFsXShift(); renderNav(); });
+document.addEventListener("webkitfullscreenchange", function () { fsState = isFullscreen(); applyFsXShift(); renderNav(); });
+
+/* Tablette en mode bureau : l'iPad se présente comme un Mac
+   (plateforme MacIntel) mais garde un écran tactile multipoint —
+   c'est le seul indice fiable, Chrome et Safari y partagent le même
+   agent utilisateur. Sur iPad en mode mobile, on exige CriOS
+   (Chrome) pour ne décaler que chez lui. */
+function isTabletDesktopChrome() {
+  var ua = navigator.userAgent || "";
+  if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return true;
+  return /iPad/.test(ua) && /CriOS/.test(ua);
+}
+function applyFsXShift() {
+  document.body.classList.toggle("fs-x", isFullscreen() && isTabletDesktopChrome());
+}
 
 /* ---------------- Menu du haut ---------------- */
 function renderNav() {
@@ -1165,8 +1209,8 @@ function renderNav() {
     + (ip && activeSession() ? '<span class="sac-dot" aria-hidden="true"></span>' : "")
     + "</button>";
   if (showFsBtn) {
-    html += '<button type="button" class="navbtn" id="nav-fs" aria-pressed="' + fsState + '">'
-      + icon(fsState ? "minimize" : "maximize", 16) + '<span class="lbl">Plein écran</span></button>';
+    html += '<button type="button" class="navbtn fs-only" id="nav-fs" aria-pressed="' + fsState + '" aria-label="Plein écran">'
+      + icon(fsState ? "minimize" : "maximize", 18) + "</button>";
   }
   html += '<button type="button" class="navbtn" id="nav-cloud" aria-label="Réglages">'
     + icon("cloud", 16) + '<span class="dot" id="cloud-dot"></span></button>';
@@ -2190,10 +2234,17 @@ function onViewerPointerDown(e) {
     if (V.touchPointers.size === 1) {
       V.pan = { x: e.clientX, y: e.clientY };
     } else if (V.touchPointers.size === 2) {
-      var pts = Array.from(V.touchPointers.values());
+      var pts2 = Array.from(V.touchPointers.values());
+      var midX = (pts2[0].x + pts2[1].x) / 2, midY = (pts2[0].y + pts2[1].y) / 2;
+      var wrect = wrap.getBoundingClientRect();
       V.pinch = {
-        startDist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
-        startWidth: wrap.clientWidth
+        startDist: Math.hypot(pts2[0].x - pts2[1].x, pts2[0].y - pts2[1].y),
+        startWidth: wrap.clientWidth,
+        /* Point de la feuille sous les doigts : il reste sous les
+           doigts pendant tout le pincement (zoom et dézoom). */
+        fx: wrect.width ? (midX - wrect.left) / wrect.width : 0.5,
+        fy: wrect.height ? (midY - wrect.top) / wrect.height : 0.5,
+        midX: midX, midY: midY
       };
       V.pan = null;
     }
@@ -2221,6 +2272,13 @@ function onViewerPointerMove(e) {
         var wrap = el("vwrap");
         wrap.style.width = V.wrapWidth + "px";
         wrap.style.maxWidth = "none";
+        /* Ancrage : le point de la feuille qui était sous les doigts
+           y reste, en recadrant le défilement de la zone. La feuille
+           se déplace ensuite au doigt dans la zone (scrollLeft/Top). */
+        var midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+        var nr = wrap.getBoundingClientRect();
+        sc.scrollLeft += (midX - nr.left) - V.pinch.fx * nr.width;
+        sc.scrollTop += (midY - nr.top) - V.pinch.fy * nr.height;
       }
     } else if (V.pan && sc) {
       sc.scrollLeft -= e.clientX - V.pan.x;
@@ -2255,6 +2313,14 @@ function onViewerPointerEnd(e) {
     }
   }
 }
+/* Safari iPad zoome TOUTE la page au pincement malgré user-scalable=no :
+   tant qu'une fiche est ouverte, on bloque le zoom de la page (gestes
+   système) — c'est la feuille qui zoome, jamais l'interface. Le menu du
+   haut et la barre du bas restent donc toujours visibles, fixes. */
+document.addEventListener("gesturestart", function (e) { if (V) e.preventDefault(); });
+document.addEventListener("gesturechange", function (e) { if (V) e.preventDefault(); });
+document.addEventListener("gestureend", function (e) { if (V) e.preventDefault(); });
+
 function viewerUndo() {
   if (!V || !V.undoStack.length) return;
   var last = V.undoStack[V.undoStack.length - 1];
@@ -2896,7 +2962,7 @@ var DRIVE_CLIENT_ID = "";
 var DRIVE_FILE_NAME = "dungeon-pages-save.json";
 var FICHES_FOLDER_NAME = "Dungeon Pages FR";
 var SAVE_FOLDER_NAME = "Sauvegardes";
-var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null };
+var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false };
 /* ---------------- Clé Client ID dans les mots de passe Chrome ----------------
    Le Client ID est présenté au navigateur comme un mot de passe
    (formulaires gate-cred-form / sync-cred-form : identifiant +
@@ -2919,6 +2985,9 @@ function fillClientIdFromPasswords() {
     if (!navigator.credentials || !navigator.credentials.get) return Promise.resolve();
     return navigator.credentials.get({ password: true, mediation: "silent" })
       .then(function (cred) {
+        /* Après un Reset, la clé des mots de passe Chrome ne doit pas
+           revenir toute seule : l'utilisateur veut taper la nouvelle. */
+        if (loadCfg().keyCleared) return;
         if (cred && cred.password) {
           var cfg = loadCfg();
           if (cfg.clientId !== cred.password) { cfg.clientId = cred.password; storeCfg(cfg); }
@@ -3018,10 +3087,10 @@ function pullFromDrive() {
     .catch(function () { return null; });
 }
 function pushToDrive() {
-  if (!drive.connected) return Promise.resolve(false);
+  if (!drive.connected) { drive.pushPending = true; return Promise.resolve(false); }
   if (drive.pushing && drive.pushPromise) return drive.pushPromise;
   var f = driveFolder();
-  if (!f) { setSyncStatus("dossier des sauvegardes non détecté", "busy"); return Promise.resolve(false); }
+  if (!f) { drive.pushPending = true; setSyncStatus("dossier des sauvegardes non détecté", "busy"); return Promise.resolve(false); }
   drive.pushing = true;
   var body = JSON.stringify(save);
   var send = function (parents) {
@@ -3049,10 +3118,11 @@ function pushToDrive() {
       return send(null);
     })
     .then(function () {
+      drive.pushPending = false;
       setSyncStatus("synchronisé · " + new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }), "on");
       return true;
     })
-    .catch(function () { setSyncStatus("échec d'envoi, nouvel essai à la prochaine modification", "busy"); return false; })
+    .catch(function () { drive.pushPending = true; setSyncStatus("échec d'envoi · nouvel essai dès que la connexion revient", "busy"); return false; })
     .finally(function () { drive.pushing = false; drive.pushPromise = null; });
   return drive.pushPromise;
 }
@@ -3061,6 +3131,7 @@ function syncNow() {
     .then(pullFromDrive)
     .then(function (remote) {
       if (remote && remote.updatedAt && (!save.updatedAt || remote.updatedAt > save.updatedAt)) {
+        drive.pushPending = false;
         save = normalizeSave(remote);
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
         hydratedDiceFor = null;
@@ -3132,18 +3203,27 @@ function ensureDriveToken() {
   if (drive.connected && drive.token && drive.expiresAt && Date.now() < drive.expiresAt) {
     return Promise.resolve(drive.token);
   }
-  return requestDriveToken(false);
+  /* Jeton frais obtenu : un envoi en échec repart tout de suite,
+     sans attendre la prochaine modification. */
+  return requestDriveToken(false).then(function (t) { retryPendingPush(); return t; });
+}
+/* Envoi en attente après un échec : il repart dès que la connexion
+   Google remarche (reconnexion, renouvellement du jeton, retour
+   dans l'onglet), jamais seulement à la prochaine modification. */
+function retryPendingPush() {
+  if (drive.pushPending && drive.connected && !drive.pushing && driveFolder()) pushToDrive();
 }
 /* Quand l'onglet redevient visible après un long moment, on
    rafraîchit le jeton en silence s'il a expiré entre-temps. */
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && drive.connected) ensureDriveToken().catch(function () {});
+  if (!document.hidden && drive.connected) ensureDriveToken().then(retryPendingPush).catch(function () {});
 });
 function connectDrive() {
   var cid = clientId();
   if (!cid) { setSyncStatus("aucun Client ID Google"); return; }
   var cfg = loadCfg();
   cfg.clientId = cid;
+  cfg.keyCleared = false;
   storeCfg(cfg);
   storeClientIdCredential(cid);
   setSyncStatus("connexion…", "busy");
@@ -3604,6 +3684,7 @@ function gateConnect() {
   if (!cid) { gateStatus("Entre ton Client ID Google (icône i en haut pour savoir où le trouver)."); return; }
   var cfg = loadCfg();
   cfg.clientId = cid;
+  cfg.keyCleared = false;
   storeCfg(cfg);
   storeClientIdCredential(cid);
   gateStatus("Connexion à ton compte Google…");
@@ -3754,44 +3835,80 @@ function setDeviceMode(mode) {
 el("mode-tablette").addEventListener("click", function () { setDeviceMode("tablette"); });
 el("mode-ordinateur").addEventListener("click", function () { setDeviceMode("ordinateur"); });
 window.addEventListener("resize", measureNavH);
+window.addEventListener("load", measureNavH);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureNavH);
 
-/* ---------------- Thèmes des dés (dans Réglages) ----------------
-   Si une partie est active, les looks changent dans CETTE partie
-   (comme depuis le sac). Sinon, ils deviennent les looks par défaut
-   des nouvelles parties. */
-function renderSettingsThemes() {
-  var g = el("set-good-styles"), e = el("set-evil-styles"), sub = el("themes-sub");
-  if (!g || !e) return;
-  var s = activeSession();
-  var cfg = loadCfg();
-  var goodId = s ? s.state.goodStyle : (cfg.goodStyle || DEFAULT_GAME_STATE.goodStyle);
-  var evilId = s ? s.state.evilStyle : (cfg.evilStyle || DEFAULT_GAME_STATE.evilStyle);
-  if (sub) sub.textContent = s ? "Partie en cours : " + nomPartie(s.title) : "Par défaut, pour les nouvelles parties";
-  g.innerHTML = GOOD_DICE_STYLES.map(function (sy) { return miniDieHtml(sy, goodId === sy.id, "good"); }).join("");
-  e.innerHTML = EVIL_DICE_STYLES.map(function (sy) { return miniDieHtml(sy, evilId === sy.id, "evil"); }).join("");
-  [["good", g], ["evil", e]].forEach(function (pair) {
-    Array.prototype.forEach.call(pair[1].querySelectorAll("[data-style]"), function (b) {
-      b.addEventListener("click", function () { setDiceStyle(pair[0], b.getAttribute("data-style").split(":")[1]); });
-    });
+/* ---------------- Thème global de l'app (Réglages, menu nuage) ----------------
+   Boutons, couleurs et fond de toute l'app. Les looks des dés, eux,
+   se règlent uniquement dans le sac de dés (panneau Réglages du sac),
+   partie par partie. */
+var APP_THEMES = ["parchemin", "nuit", "foret", "braise"];
+function appTheme() {
+  var t = loadCfg().theme;
+  return APP_THEMES.indexOf(t) >= 0 ? t : "parchemin";
+}
+function applyAppTheme() {
+  var t = appTheme();
+  APP_THEMES.forEach(function (x) { document.body.classList.toggle("theme-" + x, x === t); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-apptheme]"), function (b) {
+    var on = b.getAttribute("data-apptheme") === t;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
   });
 }
-function setDiceStyle(kind, styleId) {
-  var s = activeSession();
-  if (s) {
-    var next = Object.assign({}, s.state);
-    if (kind === "good") next.goodStyle = styleId; else next.evilStyle = styleId;
-    s.state = next;
-    touchSession(s);
-    renderDiceBar();
-    refreshSessionLists();
-    if (bagOpenState) { renderBagPanels(); renderBagDice(); }
-  } else {
-    var cfg = loadCfg();
-    if (kind === "good") cfg.goodStyle = styleId; else cfg.evilStyle = styleId;
-    storeCfg(cfg);
-  }
-  renderSettingsThemes();
+function setAppTheme(t) {
+  if (APP_THEMES.indexOf(t) < 0) return;
+  var cfg = loadCfg();
+  cfg.theme = t;
+  storeCfg(cfg);
+  applyAppTheme();
 }
+Array.prototype.forEach.call(document.querySelectorAll("[data-apptheme]"), function (b) {
+  b.addEventListener("click", function () { setAppTheme(b.getAttribute("data-apptheme")); });
+});
+
+/* ---------------- Reset complet (Réglages) ----------------
+   Vide de force toute la mémoire locale de l'app : clé Client ID
+   enregistrée, sauvegarde locale, cache des fiches (IndexedDB).
+   La copie de la clé dans les mots de passe Chrome ne peut pas être
+   effacée par la page : un drapeau « keyCleared » empêche l'app de la
+   resservir toute seule, jusqu'à ce qu'une nouvelle clé soit
+   connectée. Après le Reset, l'app redémarre sur la porte, champ
+   vide, prête pour la nouvelle clé. */
+var resetArmed = false, resetTimer = null;
+function armReset() {
+  var b = el("btn-reset");
+  resetArmed = true;
+  if (b) b.textContent = "Tout effacer ?";
+  clearTimeout(resetTimer);
+  resetTimer = setTimeout(function () {
+    resetArmed = false;
+    var bb = el("btn-reset");
+    if (bb) bb.textContent = "Reset";
+  }, 4000);
+}
+function doReset() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  try { localStorage.removeItem(CFG_KEY); } catch (e) {}
+  storeCfg({ keyCleared: true });
+  var g = el("gate-client-id"), d = el("drive-client-id");
+  if (g) g.value = "";
+  if (d) d.value = "";
+  drive.token = null; drive.fileId = null; drive.connected = false;
+  var reload = function () { location.reload(); };
+  try {
+    var req = indexedDB.deleteDatabase(FICHE_DB_NAME);
+    req.onsuccess = reload;
+    req.onerror = reload;
+    req.onblocked = function () { setTimeout(reload, 400); };
+    setTimeout(reload, 1200);
+  } catch (e) { reload(); }
+}
+el("btn-reset").addEventListener("click", function () {
+  if (!resetArmed) { armReset(); return; }
+  clearTimeout(resetTimer);
+  doReset();
+});
 
 function openSyncModal() {
   var cfg = loadCfg();
@@ -3799,7 +3916,7 @@ function openSyncModal() {
   renderFolder();
   renderFichesFolder();
   applyDeviceMode();
-  renderSettingsThemes();
+  applyAppTheme();
   el("syncmodal").classList.add("show");
 }
 el("sync-close").addEventListener("click", function () {
@@ -3809,7 +3926,7 @@ el("sync-close").addEventListener("click", function () {
   var v = inp ? inp.value.trim() : "";
   if (v) {
     var cfg = loadCfg();
-    if (cfg.clientId !== v) { cfg.clientId = v; storeCfg(cfg); }
+    if (cfg.clientId !== v || cfg.keyCleared) { cfg.clientId = v; cfg.keyCleared = false; storeCfg(cfg); }
     storeClientIdCredential(v);
   }
   el("syncmodal").classList.remove("show");
@@ -3825,6 +3942,8 @@ el("syncmodal").addEventListener("click", function (e) {
    startApp() est appelé dès l'ouverture, et la reconnexion Drive se
    fait en silence en arrière-plan (voir gateInit). */
 applyDeviceMode();
+applyAppTheme();
+applyFsXShift();
 renderNav();
 gateInit();
 
