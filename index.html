@@ -240,7 +240,7 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
   .previewbar { padding: 0.75rem 1.5rem; }
   .dicebar-in { padding: 0.375rem 1.5rem; }
   .viewer-scroll { padding: 0.75rem 1.25rem 0; }
-  .viewer-footer { padding: 1.25rem 1.5rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
+  .viewer-footer { padding: 0.875rem 1.5rem max(0.875rem, env(safe-area-inset-bottom, 0px)); }
   .undo-wrap { left: 1.5rem; }
   .sheet-zoom { right: 1.5rem; }
 }
@@ -573,7 +573,15 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
 .sheet-wrap.hand-on { cursor: grab; }
 .sheet-wrap.hand-on:active { cursor: grabbing; }
 
-.viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 1.25rem 1.25rem max(1.25rem, env(safe-area-inset-bottom, 0px)); }
+/* Hauteur EXACTEMENT égale à celle de la bande de dés du haut
+   (.dicebar) : là-haut, dé de 40 px + 0,5 rem de rembourrage de
+   .db-strip en haut et en bas + 0,375 rem de .dicebar-in en haut
+   et en bas = 69 px bordure comprise. Ici, les boutons font la
+   même hauteur qu'un dé (--die-size) et la bordure fait 1 px :
+   il reste 1,75 rem de rembourrage vertical au total, partagé
+   0,875 rem en haut et 0,875 rem en bas (le bas garde au minimum
+   la zone sûre de l'appareil quand elle dépasse). */
+.viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 0.875rem 1.25rem max(0.875rem, env(safe-area-inset-bottom, 0px)); }
 .vf-in { margin: 0 auto; display: flex; max-width: 860px; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
 /* Le X de fermeture et la switch Crayon/Souris ont exactement le
    look du bouton de brassage de dés de la barre de dés (.reroll-btn) :
@@ -872,11 +880,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMTU=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMTY=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.15";
+var APP_VERSION = "20261129.16";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -2010,7 +2018,15 @@ function applyRulesZoom() {
       }
       inner.style.width = Math.round(rulesBaseW * rulesZoom) + "px";
       inner.style.maxWidth = "none";
-      inner.style.margin = "0 auto";
+      /* Pages zoomées (zoom > 1) : la même grande marge tout autour
+         de la colonne que pour une feuille de jeu zoomée
+         (applySheetDetach, 30vh 30vw sur les quatre côtés). La
+         marge fait partie de la zone défilante : les pages se
+         déplacent dedans librement et peuvent s'éloigner des bords
+         de l'écran au lieu de rester collées au cadre dès qu'un
+         bord de page touche le bord de l'écran. À 100 % ou en
+         dessous, aucune marge : la colonne reste centrée. */
+      inner.style.margin = rulesZoom > 1 ? "30vh 30vw" : "0 auto";
     } else {
       inner.style.width = "";
       inner.style.maxWidth = "";
@@ -2040,7 +2056,9 @@ function setRulesWidthOnly() {
     }
     inner.style.width = Math.round(rulesBaseW * rulesZoom) + "px";
     inner.style.maxWidth = "none";
-    inner.style.margin = "0 auto";
+    /* Même marge de détachement qu'applyRulesZoom : pendant un
+       pincement, le zoom traverse 1 et la marge suit. */
+    inner.style.margin = rulesZoom > 1 ? "30vh 30vw" : "0 auto";
   } else {
     inner.style.width = "";
     inner.style.maxWidth = "";
@@ -3930,7 +3948,9 @@ function renderBagHead() {
     + '<button type="button" class="round-btn" id="bag-close" aria-label="Fermer le sac de dés">' + icon("x", 18) + "</button>"
     + "</div></div>"
     + '<div id="bag-panels"></div>';
-  if (s) {
+  if (s && bagPanel !== "reglages") {
+    /* En mode Réglages, la fenêtre ne montre QUE la boîte Réglages :
+       pas de bouton pour lancer les dés ici. */
     var cantRoll = rolling || (view.state.goodCount === 0 && view.state.evilCount === 0);
     html += '<div class="roll-row"><button type="button" class="btn-roll" id="bag-roll"' + (cantRoll ? " disabled" : "") + ">"
       + icon("dices", 18) + (rolling ? "Les dés roulent…" : "Lancer les dés") + "</button></div>";
@@ -3945,6 +3965,8 @@ function renderBagHead() {
     bagPanel = bagPanel === "reglages" ? null : "reglages";
     renderBagHead();
     renderBagPanels();
+    renderBagBody();
+    renderBagDice();
   });
   var rollBtn = el("bag-roll");
   if (rollBtn) rollBtn.addEventListener("click", function () {
@@ -3964,6 +3986,8 @@ function renderBagMonsterBtn() {
       bagPanel = bagPanel === "monstre" ? null : "monstre";
       renderBagHead();
       renderBagPanels();
+      renderBagBody();
+      renderBagDice();
     });
   } else {
     mount.innerHTML = "";
@@ -4027,6 +4051,17 @@ function renderBagPanels() {
 function renderBagBody() {
   var body = el("bag-body");
   if (!body) return;
+  if (bagPanel === "reglages") {
+    /* Mode Réglages : le corps du sac est entièrement masqué. Ni les
+       rangées Bons Dés / Dés maléfiques avec leurs − / +, ni « Dans
+       mon sac », ni « Ajouter au sac » : uniquement la boîte Réglages
+       (styles des dés et switch chiffres/points), affichée dans
+       l'en-tête par renderBagPanels. */
+    body.style.display = "none";
+    body.innerHTML = "";
+    return;
+  }
+  body.style.display = "";
   var s = bagSession();
   if (!s) {
     var sessions = sessionsSorted();
@@ -4075,6 +4110,12 @@ function renderBagDice() {
   var view = bagView();
   /* Largeur de la fenêtre : elle s'élargit avec le nombre de dés. */
   var dialog = el("bag-dialog");
+  if (bagPanel === "reglages") {
+    /* Mode Réglages : aucune rangée de dés à afficher, la fenêtre se
+       resserre sur la seule boîte Réglages. */
+    if (dialog) dialog.style.maxWidth = "min(30rem, calc(100dvw - 1.5rem))";
+    return;
+  }
   if (dialog && view) {
     var rowW = function (n) { return (n <= 0 ? 128 : Math.max(128, n * 40 + (n - 1) * 6)) + 76; }; /* 40 = --die-size, la taille unique des dés ; 76 = les boutons − / + au bout de la rangée */
     var w = Math.max(448, rowW(view.goodVals.length) + rowW(view.evilVals.length) + 28 + 32); /* 28 = écart entre les deux groupes de dés (la moitié de 1 rem + la largeur d'un dé), 32 = les marges du panneau */
