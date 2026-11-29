@@ -916,11 +916,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMjQ=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMjU=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.24";
+var APP_VERSION = "20261129.25";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -1204,6 +1204,23 @@ function sanitizeStroke(st) {
     points: pts
   };
 }
+/* Heure de la dernière ACTION de jeu contenue dans une sauvegarde :
+   le plus récent des horodatages que seuls les gestes du joueur
+   écrivent (partie touchée par un lancer, un dé coché, un objet du
+   sac ; trait dessiné ou effacé ; partie supprimée). C'est elle, et
+   jamais l'heure d'écriture ou de synchronisation du fichier, qui
+   dit quelle sauvegarde est la plus avancée : un onglet resté
+   ouvert sur une vieille partie peut réécrire et resynchroniser
+   son fichier à l'instant même, son contenu reste plus vieux, et
+   il doit perdre contre la sauvegarde qui contient les dernières
+   actions. */
+function latestActionAt(sv) {
+  var t = "";
+  (sv.sessions || []).forEach(function (s) { if ((s.updatedAt || "") > t) t = s.updatedAt || ""; });
+  Object.keys(sv.annotTimes || {}).forEach(function (k) { if ((sv.annotTimes[k] || "") > t) t = sv.annotTimes[k] || ""; });
+  Object.keys(sv.deletedIds || {}).forEach(function (k) { if ((sv.deletedIds[k] || "") > t) t = sv.deletedIds[k] || ""; });
+  return t;
+}
 function normalizeSave(s) {
   var out = seedSave();
   if (!s || typeof s !== "object") return out;
@@ -1218,8 +1235,14 @@ function normalizeSave(s) {
       return {
         id: String(x.id), title: title, kind: kind,
         heroKey: x.heroKey, dungeonKey: kind === "mix" ? (x.dungeonKey || null) : null,
-        state: st, createdAt: x.createdAt || x.updatedAt || new Date().toISOString(),
-        updatedAt: x.updatedAt || new Date().toISOString()
+        /* Jamais « maintenant » en repli : une vieille copie relue
+           à l'instant dont les parties n'ont pas d'horodatage ne
+           doit pas paraître la plus récente et gagner la fusion
+           contre la partie vraiment avancée. Sans heure connue,
+           une partie est la plus vieille (1970), pas la plus
+           neuve. */
+        state: st, createdAt: x.createdAt || x.updatedAt || s.updatedAt || "1970-01-01T00:00:00.000Z",
+        updatedAt: x.updatedAt || x.createdAt || s.updatedAt || "1970-01-01T00:00:00.000Z"
       };
     });
   }
@@ -1274,7 +1297,10 @@ function normalizeSave(s) {
       if (typeof s.deletedIds[k] === "string") out.deletedIds[k] = s.deletedIds[k];
     });
   }
-  if (s.updatedAt) out.updatedAt = s.updatedAt;
+  /* Même règle pour l'heure globale : celle déclarée par la copie,
+     sinon l'heure de la dernière action qu'elle contient, jamais
+     l'heure de la relecture. */
+  out.updatedAt = s.updatedAt || latestActionAt(out);
   return out;
 }
 function loadSave() {
@@ -1289,7 +1315,14 @@ var save = loadSave();
    du nuage quand Drive n'a pas encore confirmé la sienne. */
 var lastLocalSaveAt = 0;
 function persist() {
-  save.updatedAt = new Date().toISOString();
+  /* L'heure globale de la sauvegarde suit les ACTIONS qu'elle
+     contient (latestActionAt), jamais l'heure de l'écriture :
+     réécrire ou resynchroniser un vieux contenu ne le rajeunit
+     pas. C'est ce qui empêche un onglet resté ouvert sur une
+     vieille partie d'écraser une partie plus avancée simplement
+     en se resauvegardant après elle. */
+  var act = latestActionAt(save);
+  if (act > (save.updatedAt || "")) save.updatedAt = act;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); lastLocalSaveAt = Date.now(); } catch (e) {}
   scheduleDrivePush();
   renderSaveStatus();
@@ -2823,7 +2856,17 @@ function flushDiceSave() {
   var s = activeSession();
   if (!s || dice.sessionId !== s.id) return;
   var dd = diceDataOf(dice);
-  if (JSON.stringify(s.state.dice) === JSON.stringify(dd)) return;
+  /* Comparaison champ par champ, pas JSON brut : si les dés en
+     mémoire sont exactement ceux de la partie (un onglet qui rouvre
+     une vieille partie sans y toucher, par exemple), on n'écrit
+     rien et surtout on ne rajeunit pas la partie. touchSession ne
+     part que sur un vrai changement de dés, donc une vraie action. */
+  var curDice = s.state.dice;
+  if (curDice
+    && JSON.stringify(curDice.good || []) === JSON.stringify(dd.good)
+    && JSON.stringify(curDice.evil || []) === JSON.stringify(dd.evil)
+    && !!curDice.rolled === !!dd.rolled
+    && JSON.stringify(curDice.played || []) === JSON.stringify(dd.played)) return;
   s.state = Object.assign({}, s.state, { dice: dd });
   touchSession(s);
 }
@@ -3257,6 +3300,30 @@ function teardownViewer() {
     if (V.ro) V.ro.disconnect();
   }
   V = null;
+}
+/* Après une fusion où les traits d'un autre appareil ont gagné
+   pour la fiche ouverte : la visionneuse adopte les traits de la
+   sauvegarde et reconstruit son historique annuler/refaire dessus,
+   sans fermer ni rouvrir la fiche, pour que la page laissée ouverte
+   affiche la version la plus avancée toute seule. Ne fait rien
+   pendant un geste d'écriture local (trait en cours ou pas encore
+   écrit) : dans ce cas la copie locale fait foi, la fusion l'a
+   protégée. */
+function adoptSaveAnnotationsInViewer() {
+  if (!V || !V.topKey || V.dirty || V.current) return;
+  var a = (save.annotations[V.topKey] || []).slice();
+  var b = V.isMix && V.botKey ? (save.annotations[V.botKey] || []).slice() : [];
+  if (JSON.stringify(a) === JSON.stringify(V.strokesA) && JSON.stringify(b) === JSON.stringify(V.strokesB)) return;
+  V.strokesA = a;
+  V.strokesB = b;
+  var hist = restoreAnnotHistory(V.histKey, a, b)
+    || restoreSavedAnnotHistory(V.histKey, a, b)
+    || rebuildAnnotHistoryFromStrokes(a, b);
+  V.undoStack = hist ? hist.undo.slice() : [];
+  V.redoStack = hist ? hist.redo.slice() : [];
+  if (V.histKey) annotHistory[V.histKey] = { undo: V.undoStack.slice(), redo: V.redoStack.slice() };
+  updateUndoBtns();
+  redrawInk();
 }
 function sizeInkCanvas() {
   var canvas = el("vcanvas");
@@ -4734,9 +4801,13 @@ function pushToDrive() {
    parties fusionnées une à une (par identifiant, la plus
    récemment modifiée gagne), compteurs au maximum, annotations
    choisies fiche par fiche selon leur heure de modification,
-   parties supprimées jamais ressuscitées. protectKeys : fiches
-   ouvertes dans le visionneur en ce moment, dont la copie locale
-   fait foi pendant l'édition. */
+   parties supprimées jamais ressuscitées. Toutes les comparaisons
+   portent sur l'heure des ACTIONS contenues (partie touchée, trait
+   dessiné), jamais sur l'heure d'écriture ou de synchronisation
+   d'un fichier : la sauvegarde qui contient les dernières actions
+   gagne, même si l'autre a été resynchronisée après. protectKeys :
+   fiches dont un geste d'écriture est en cours dans le visionneur,
+   dont la copie locale fait foi le temps du geste. */
 function mergeSaves(local, remote, protectKeys) {
   var out = seedSave();
   var deleted = {};
@@ -4764,9 +4835,14 @@ function mergeSaves(local, remote, protectKeys) {
     });
   });
   out.playCounts = counts;
+  /* Heure d'action d'un côté, calculée sur son CONTENU
+     (latestActionAt) : l'heure globale déclarée ne sert que si le
+     contenu n'a aucun horodatage (très vieille copie), car une
+     vieille version la gonflait à chaque écriture du fichier. */
+  var sideActionAt = function (side) { return latestActionAt(side) || side.updatedAt || ""; };
   var annotTimeOf = function (side, key) {
     if (side.annotTimes && side.annotTimes[key]) return side.annotTimes[key];
-    return side.annotations && side.annotations[key] ? (side.updatedAt || "") : "";
+    return side.annotations && side.annotations[key] ? sideActionAt(side) : "";
   };
   var akeys = {};
   Object.keys(local.annotations || {}).forEach(function (key) { akeys[key] = true; });
@@ -4778,7 +4854,7 @@ function mergeSaves(local, remote, protectKeys) {
     var useLocal;
     if (protectKeys && protectKeys[key]) useLocal = true;
     else if (tL !== tR) useLocal = tL > tR;
-    else useLocal = (local.updatedAt || "") >= (remote.updatedAt || "");
+    else useLocal = sideActionAt(local) >= sideActionAt(remote);
     var src = useLocal ? local : remote;
     if (src.annotations && src.annotations[key]) out.annotations[key] = src.annotations[key];
     var t = tL > tR ? tL : tR;
@@ -4798,12 +4874,16 @@ function mergeSaves(local, remote, protectKeys) {
     var parts = pair.split("|");
     var prot = protectKeys && (protectKeys[parts[0]] || (parts[1] && protectKeys[parts[1]]));
     var tL = pairTimeOf(local, pair), tR = pairTimeOf(remote, pair);
-    var useLocal = prot ? true : (tL !== tR ? tL > tR : (local.updatedAt || "") >= (remote.updatedAt || ""));
+    var useLocal = prot ? true : (tL !== tR ? tL > tR : sideActionAt(local) >= sideActionAt(remote));
     var src = useLocal ? local : remote;
     if (src.annotHistory && src.annotHistory[pair]) out.annotHistory[pair] = src.annotHistory[pair];
   });
-  out.updatedAt = (local.updatedAt || "") > (remote.updatedAt || "") ? local.updatedAt : remote.updatedAt;
-  if (!out.updatedAt) out.updatedAt = new Date().toISOString();
+  /* L'heure globale du résultat = l'heure de la dernière action
+     qu'il contient, calculée sur le contenu fusionné, jamais le
+     maximum des heures déclarées (gonflables par l'écriture) ni
+     l'heure de la fusion. */
+  out.updatedAt = latestActionAt(out)
+    || (sideActionAt(local) > sideActionAt(remote) ? sideActionAt(local) : sideActionAt(remote));
   return out;
 }
 /* Cycle de synchro complet : on liste TOUTES les copies du fichier
@@ -4854,8 +4934,15 @@ function syncNow() {
           }
           var remoteMerged = readable[0];
           for (var i = 1; i < readable.length; i++) remoteMerged = mergeSaves(remoteMerged, readable[i], null);
+          /* La fiche ouverte n'est protégée que pendant un geste
+             d'écriture en cours (trait commencé ou traits pas
+             encore écrits) : le reste du temps, la fusion tranche
+             fiche par fiche selon l'heure du dernier trait, donc
+             une page laissée ouverte peut recevoir la version plus
+             avancée d'un autre appareil au lieu d'imposer la
+             sienne. */
           var protect = null;
-          if (typeof V !== "undefined" && V && V.topKey) {
+          if (typeof V !== "undefined" && V && V.topKey && (V.dirty || V.current)) {
             protect = {};
             protect[V.topKey] = true;
             if (V.botKey) protect[V.botKey] = true;
@@ -4866,6 +4953,20 @@ function syncNow() {
             save = merged;
             try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
             if (!inPlay()) { hydratedDiceFor = null; onActiveSessionChanged(); }
+            else if (!rolling) {
+              /* Partie ouverte sur cet appareil : si la fusion a
+                 apporté la version plus avancée venue d'un autre
+                 appareil, les dés et le sac affichés sont relus
+                 depuis la sauvegarde fusionnée, sans recharger la
+                 page (un lancer en cours, lui, n'est jamais
+                 interrompu). */
+              hydratedDiceFor = null; onActiveSessionChanged();
+            }
+            /* Traits de la fiche ouverte : si ceux d'un autre
+               appareil ont gagné la fusion, la visionneuse les
+               adopte tout de suite, sans fermer ni rouvrir la
+               fiche. */
+            adoptSaveAnnotationsInViewer();
             refreshSessionLists();
             updateFicheGrid();
           }
@@ -5366,16 +5467,19 @@ setInterval(function () {
   silentReconnectAndRefresh();
 }, 30000);
 /* Fichier unique partagé entre tous les appareils : un appareil
-   ouvert qui n'est pas en partie relit le fichier Drive toutes
-   les 20 s, pour afficher la même sauvegarde que les autres
-   appareils sans attendre un geste, un retour au premier plan ou
-   sa propre modification. Sauvegarder sur l'iPad apparaît donc
-   sur le desktop laissé ouvert, et inversement. En pleine partie,
-   on ne relit pas : la fiche ouverte fait foi localement, et la
-   synchro se fait à chaque modification et à la fermeture. */
+   ouvert relit le fichier Drive toutes les 20 s, même en pleine
+   partie, pour afficher la même sauvegarde que les autres
+   appareils sans attendre un geste, un retour au premier plan, un
+   rechargement ou sa propre modification. Sauvegarder sur l'iPad
+   apparaît donc tout seul sur le desktop laissé ouvert, fiche
+   ouverte comprise, et inversement. La fusion tranche partout
+   selon l'heure de la dernière action contenue, jamais selon
+   l'heure de synchronisation, et la fiche ouverte n'est protégée
+   que le temps d'un geste d'écriture en cours : le reste du
+   temps, si l'autre appareil a avancé plus loin, c'est sa version
+   qui s'affiche ici (voir syncNow et adoptSaveAnnotationsInViewer). */
 setInterval(function () {
   if (!drive.connected || document.hidden) return;
-  if (inPlay()) return;
   if (Date.now() - (drive.lastSyncAt || 0) < 20000) return;
   syncNow();
 }, 20000);
@@ -5388,17 +5492,17 @@ function retryPendingPush() {
 /* Quand l'onglet redevient visible après un long moment, on
    rafraîchit le jeton en silence s'il a expiré entre-temps, et on
    refait un cycle de synchro : ce qui a été joué sur un autre
-   appareil pendant ce temps apparaît ici, sans recharger la page.
-   Même chose quand la fenêtre reprend le focus. En pleine partie,
-   on ne touche à rien : la synchro se fera à la fermeture de la
-   fiche, qui envoie déjà tout dans le Drive. */
+   appareil pendant ce temps apparaît ici, sans recharger la page,
+   même si une partie est ouverte (la fusion protège le geste
+   d'écriture en cours et tranche le reste par heure d'action).
+   Même chose quand la fenêtre reprend le focus. */
 document.addEventListener("visibilitychange", function () {
   if (document.hidden || !drive.connected) return;
   ensureDriveToken().then(retryPendingPush).catch(function () {});
-  if (!inPlay() && Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
+  if (Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
 });
 window.addEventListener("focus", function () {
-  if (drive.connected && !inPlay() && Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
+  if (drive.connected && Date.now() - (drive.lastSyncAt || 0) > 8000) syncNow();
 });
 /* Message d'échec de connexion lisible : chaque code d'erreur du
    flux Google ou du relais devient une phrase qui dit quoi faire,
