@@ -620,6 +620,11 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
 .eraser-btn { height: var(--die-size); width: var(--die-size); min-height: var(--die-size); min-width: var(--die-size); flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.5rem; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: filter 0.15s; }
 .eraser-btn:hover { filter: brightness(1.25); }
 .eraser-btn[aria-pressed="true"] { background: var(--gold); color: #241d12; }
+/* État de la sauvegarde, juste à côté du nuage dans la barre du
+   haut : il dit, à la seconde près, quand la dernière sauvegarde
+   confirmée par Drive est partie. */
+.nav-save-status { flex: 0 1 auto; min-width: 0; margin-left: 0.35rem; font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--dim-on-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-save-status.err { color: #e0b64f; }
 
 /* ---------- Sac de dés ---------- */
 .bag-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
@@ -883,11 +888,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMTg=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMjA=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.18";
+var APP_VERSION = "20261129.20";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -1252,10 +1257,14 @@ function loadSave() {
   return seedSave();
 }
 var save = loadSave();
+/* Heure de la dernière écriture locale confirmée : affichée à côté
+   du nuage quand Drive n'a pas encore confirmé la sienne. */
+var lastLocalSaveAt = 0;
 function persist() {
   save.updatedAt = new Date().toISOString();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); lastLocalSaveAt = Date.now(); } catch (e) {}
   scheduleDrivePush();
+  renderSaveStatus();
 }
 function loadCfg() {
   try { return JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (e) { return {}; }
@@ -1648,8 +1657,9 @@ function renderNav() {
     + (ip && activeSession() ? '<span class="sac-dot" aria-hidden="true"></span>' : "")
     + '</span><span class="lbl">Sac de dés</span>'
     + "</button>";
-  html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages">'
-    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>';
+  html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages et sauvegarde immédiate">'
+    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>'
+    + '<span class="nav-save-status" id="nav-save-status" role="status" aria-live="polite"></span>';
   if (showFsBtn) {
     html += '<button type="button" class="navbtn fs-only" id="nav-fs" aria-pressed="' + fsState + '" aria-label="Plein écran">'
       + icon(fsState ? "minimize" : "maximize", 18) + "</button>";
@@ -1660,7 +1670,13 @@ function renderNav() {
   });
   el("nav-sac").addEventListener("click", function () { if (inPlay()) openBag(); });
   if (showFsBtn) el("nav-fs").addEventListener("click", toggleFullscreen);
-  el("nav-cloud").addEventListener("click", openSyncModal);
+  /* Un seul appui sur le nuage : les Réglages s'ouvrent comme
+     avant ET une sauvegarde immédiate part en même temps
+     (forceSaveNow : écriture locale instantanée, puis envoi Drive
+     sans délai). L'indicateur juste à côté affiche l'heure exacte
+     de la sauvegarde confirmée. */
+  el("nav-cloud").addEventListener("click", function () { openSyncModal(); forceSaveNow(); });
+  renderSaveStatus();
 }
 /* Partie en cours : rouverte telle quelle quand on revient sur Aventures,
    même après un détour par les Règlements ou l'Accueil. */
@@ -2785,12 +2801,12 @@ function flushDiceSave() {
   s.state = Object.assign({}, s.state, { dice: dd });
   touchSession(s);
 }
+/* Temps réel, comme les traits : le résultat d'un lancer et chaque
+   dé coché sont écrits sur l'appareil immédiatement, sans le délai
+   de 600 ms d'avant. */
 function scheduleDiceSave() {
-  if (diceSaveTimer) clearTimeout(diceSaveTimer);
-  diceSaveTimer = setTimeout(function () {
-    diceSaveTimer = null;
-    flushDiceSave();
-  }, 600);
+  if (diceSaveTimer) { clearTimeout(diceSaveTimer); diceSaveTimer = null; }
+  flushDiceSave();
 }
 function diceStyleOf(list, id) {
   for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -3285,11 +3301,17 @@ function redrawInk() {
     drawSet(V.strokesA, "A");
   }
 }
+/* Temps réel : chaque trait terminé, chaque annuler/refaire, est
+   écrit sur l'appareil IMMÉDIATEMENT, sans aucun délai. Avant, un
+   minuteur de 900 ms gardait les traits en mémoire seulement : une
+   fermeture ou un plantage dans cette fenêtre perdait les derniers
+   traits, exactement les « deux derniers tours » perdus. Là, dès
+   que le Pencil se lève, le trait est dans la sauvegarde locale,
+   et l'envoi Drive part dans la foulée (voir scheduleDrivePush). */
 function markAnnotDirty() {
   if (!V) return;
   V.dirty = true;
-  if (annotSaveTimer) clearTimeout(annotSaveTimer);
-  annotSaveTimer = setTimeout(flushAnnotations, 900);
+  flushAnnotations();
 }
 function flushAnnotations() {
   if (annotSaveTimer) { clearTimeout(annotSaveTimer); annotSaveTimer = null; }
@@ -3310,8 +3332,8 @@ function flushAnnotations() {
 /* Reload ou fermeture de l'onglet pendant une partie : on écrit tout
    de suite ce qui attendait le délai habituel, traits et historique,
    pour que rien ne se perde entre le dernier trait et le reload. */
-window.addEventListener("pagehide", function () { flushAnnotations(); });
-document.addEventListener("visibilitychange", function () { if (document.hidden) flushAnnotations(); });
+window.addEventListener("pagehide", function () { flushAnnotations(); flushDiceSave(); kickDriveSyncNow(); });
+document.addEventListener("visibilitychange", function () { if (document.hidden) { flushAnnotations(); flushDiceSave(); kickDriveSyncNow(); } });
 function viewerPoint(clientX, clientY) {
   var wrap = el("vwrap");
   var rect = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
@@ -4286,16 +4308,27 @@ window.addEventListener("resize", function () {
    configuration locale. La portée drive.readonly est indispensable :
    avec drive.file seul, l'API refuse de lister le contenu d'un dossier
    existant, ce qui rendait les fiches introuvables. Ensuite chaque
-   modification locale déclenche un cycle de synchro (délai 1,5 s) :
+   modification locale déclenche un cycle de synchro (délai 0,4 s) :
    relecture du fichier du Drive, fusion avec l'état local (voir
    mergeSaves), puis envoi du résultat fusionné. Une partie commencée
    sur un appareil se continue donc sur l'autre, et rien de ce qui est
-   fait sur un appareil n'écrase ce qui a été fait sur l'autre. */
+   fait sur un appareil n'écrase ce qui a été fait sur l'autre.
+   FICHIER UNIQUE PARTAGÉ : il n'existe qu'UN seul fichier de
+   sauvegarde, « dungeon-pages-save.json », dans le dossier
+   « Sauvegardes », et c'est le même pour tous les appareils. Chaque
+   appareil le lit avant d'écrire et écrit dedans ; aucun appareil
+   ne crée sa propre copie (plus aucune création à la racine du
+   Drive). Si d'anciennes copies traînent encore, la synchro les
+   fusionne dans le fichier unique puis les met à la corbeille :
+   le Drive converge toujours vers un seul fichier. Sauvegarder
+   sur l'iPad met à jour ce fichier, et le desktop relit ce même
+   fichier (au retour au premier plan et toutes les 20 s hors
+   partie) : les deux appareils voient la même sauvegarde. */
 var DRIVE_CLIENT_ID = "";
 var DRIVE_FILE_NAME = "dungeon-pages-save.json";
 var FICHES_FOLDER_NAME = "Dungeon Pages FR";
 var SAVE_FOLDER_NAME = "Sauvegardes";
-var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false, dotState: "", syncing: false, syncPromise: null, syncQueued: false, lastSyncAt: 0 };
+var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false, dotState: "", syncing: false, syncPromise: null, syncQueued: false, lastSyncAt: 0, lastSaveOkAt: 0, saveDirty: false };
 /* ---------------- Clé Client ID dans les mots de passe Chrome ----------------
    Le Client ID est présenté au navigateur comme un mot de passe
    (formulaires gate-cred-form / sync-cred-form : identifiant +
@@ -4393,6 +4426,7 @@ function setSyncStatus(txt, dotClass) {
      sache quel compte utiliser sans afficher son sélecteur de
      compte — celui que l'utilisateur devait choisir à la main. */
   if (dotClass === "on") rememberDriveEmailOnce();
+  renderSaveStatus();
 }
 var driveEmailTried = false;
 function rememberDriveEmailOnce() {
@@ -4402,12 +4436,91 @@ function rememberDriveEmailOnce() {
   driveEmailTried = true;
   rememberDriveEmail();
 }
+/* Temps réel : l'envoi Drive part 0,4 s après la dernière
+   modification (juste le temps de regrouper une rafale de traits),
+   au lieu des 1,5 s d'avant qui s'ajoutaient au délai d'écriture
+   locale. La sauvegarde locale, elle, est déjà faite à l'instant
+   même (voir persist, markAnnotDirty, scheduleDiceSave). */
 function scheduleDrivePush() {
-  if (!drive.connected) return;
+  drive.saveDirty = true;
+  if (!drive.connected) { renderSaveStatus(); return; }
   if (!driveFolder()) { setSyncStatus("dossier des sauvegardes non détecté", "busy"); return; }
   setSyncStatus("modifications en attente", "busy");
   clearTimeout(drive.timer);
-  drive.timer = setTimeout(function () { syncNow(); }, 1500);
+  drive.timer = setTimeout(function () { syncNow(); }, 400);
+}
+/* ---------------- État de sauvegarde affiché (à côté du nuage) ----------------
+   L'indicateur de la barre du haut dit la vérité, à la seconde
+   près : « Sauvegardé à HH:MM:SS » seulement quand Drive a
+   confirmé l'envoi ; sinon il dit ce qui se passe vraiment
+   (envoi en cours, en attente, ou enregistré sur cet appareil
+   seulement). Il se met à jour à chaque persist, à chaque état de
+   synchro (setSyncStatus) et à la fin de chaque sauvegarde
+   manuelle. */
+function saveTimeStr(d) {
+  return d.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+function currentSaveLabel() {
+  if (drive.syncing || drive.pushing) return { t: "Sauvegarde en cours…", err: false };
+  if (drive.pushPending) return { t: "Envoi en attente, touche le nuage", err: true };
+  if (drive.saveDirty) {
+    if (!drive.connected) return { t: lastLocalSaveAt ? "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)) : "Sur cet appareil", err: false };
+    return { t: "À sauvegarder", err: false };
+  }
+  if (drive.lastSaveOkAt) return { t: "Sauvegardé à " + saveTimeStr(new Date(drive.lastSaveOkAt)), err: false };
+  if (lastLocalSaveAt) return { t: "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)), err: false };
+  return { t: "", err: false };
+}
+function renderSaveStatus() {
+  if (typeof drive === "undefined" || !drive) return;
+  var n = el("nav-save-status");
+  if (!n) return;
+  var lab = currentSaveLabel();
+  if (n.textContent !== lab.t) n.textContent = lab.t;
+  n.classList.toggle("err", !!lab.err);
+}
+/* Déclenche tout de suite le cycle de synchro qui attendait son
+   délai, sans attendre : sert quand la page se cache ou se ferme,
+   et pour la sauvegarde manuelle du nuage. */
+function kickDriveSyncNow() {
+  if (typeof drive === "undefined" || !drive) return;
+  if (drive.timer) { clearTimeout(drive.timer); drive.timer = null; }
+  if (drive.connected && driveFolder()) {
+    try {
+      var p = syncNow();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+}
+/* Sauvegarde manuelle immédiate : c'est elle que l'appui sur le
+   nuage déclenche, en même temps que l'ouverture des Réglages.
+   Elle écrit d'abord tout, tout de suite, sur l'appareil (traits
+   en attente, dés en attente, état complet), puis elle lance le
+   cycle de synchro Drive sans aucun délai et rend la main quand
+   Drive a confirmé (ou échoué) : l'indicateur à côté du nuage
+   affiche alors l'heure exacte de la sauvegarde confirmée. Si
+   Google n'est pas joint, la copie locale est déjà à jour et la
+   reconnexion silencieuse part en arrière-plan ; l'envoi suivra
+   dès qu'elle aboutit (pushPending et les relances existantes). */
+function forceSaveNow() {
+  flushAnnotations();
+  flushDiceSave();
+  persist();
+  if (drive.timer) { clearTimeout(drive.timer); drive.timer = null; }
+  renderSaveStatus();
+  if (!drive.connected) {
+    if (clientId()) silentReconnectAndRefresh();
+    renderSaveStatus();
+    return Promise.resolve(false);
+  }
+  if (!driveFolder()) {
+    setSyncStatus("dossier des sauvegardes non détecté", "busy");
+    renderSaveStatus();
+    return Promise.resolve(false);
+  }
+  setSyncStatus("sauvegarde en cours…", "busy");
+  renderSaveStatus();
+  return syncNow().then(function (ok) { renderSaveStatus(); return !!ok; });
 }
 function driveFetchRaw(path, opts) {
   var headers = {};
@@ -4477,9 +4590,16 @@ function driveApiError(status, j) {
    appareil, et une suppression faite sur un appareil ne se
    propageait pas, la partie supprimée revenait de la copie que
    l'autre appareil continuait de lire. La synchro lit donc TOUTES
-   les copies et les fusionne (voir syncNow) ; la première de la
-   liste triée (dossier d'abord, puis la plus récente) est la copie
-   canonique, celle qui reçoit le résultat fusionné. */
+   les copies restantes et les fusionne (voir syncNow) ; la
+   première de la liste triée est la copie canonique, celle qui
+   reçoit le résultat fusionné et devient le fichier unique. Le
+   tri est entièrement déterministe (dossier d'abord, puis la plus
+   récente, puis l'identifiant) pour que TOUS les appareils
+   choisissent le même fichier canonique : à la fin du cycle, les
+   autres copies sont à la corbeille et il ne reste qu'un seul
+   fichier, le même pour tout le monde. Les copies à la racine ne
+   sont plus que des restes d'anciennes versions : lues une
+   dernière fois pour la fusion, jamais recréées. */
 function listSaveFiles() {
   var f = driveFolder();
   if (!f) return Promise.resolve([]);
@@ -4495,13 +4615,17 @@ function listSaveFiles() {
       })
       .catch(function () {});
   };
-  return collect(f.id, "folder")
-    .then(function () { return collect("root", "root"); })
+  /* Les deux listes partent en parallèle : la synchro temps réel
+     ne perd plus un aller-retour réseau à lister le dossier puis
+     la racine l'un après l'autre. */
+  return Promise.all([collect(f.id, "folder"), collect("root", "root")])
     .then(function () {
       var list = Object.keys(byId).map(function (id) { return byId[id]; });
       list.sort(function (a, b) {
         if (a.where !== b.where) return a.where === "folder" ? -1 : 1;
-        return (b.modifiedTime || "").localeCompare(a.modifiedTime || "");
+        var byTime = (b.modifiedTime || "").localeCompare(a.modifiedTime || "");
+        if (byTime !== 0) return byTime;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       });
       return list;
     });
@@ -4561,20 +4685,30 @@ function pushToDrive() {
     .catch(function (err) {
       /* Fichier existant pas modifiable par l'app (403/404 : avec la
          portée drive.file, un fichier créé à la main ou par une autre
-         app se lit mais ne s'écrit pas) : on repart sur un fichier
-         neuf créé par l'app, dans le dossier, sinon à la racine. */
+         app se lit mais ne s'écrit pas) : l'ancienne copie part à la
+         corbeille AVANT de créer son remplaçant dans le dossier,
+         pour qu'il n'existe jamais deux fichiers de sauvegarde
+         vivants en même temps. Si la corbeille est refusée aussi, le
+         remplaçant est créé quand même : la fusion relit toutes les
+         copies et la synchro suivante retentera la corbeille.
+         Aucune création à la racine du Drive, dans aucun cas : le
+         fichier unique vit dans le dossier « Sauvegardes », et si
+         l'écriture y est refusée, l'envoi échoue franchement
+         (pushPending, nouvel essai aux relances) plutôt que de
+         semer une copie séparée que les autres appareils ne
+         liraient pas de la même façon. */
       if (drive.fileId && (err.status === 403 || err.status === 404)) {
+        var oldId = drive.fileId;
         drive.fileId = null;
-        return send([f.id]).catch(function () { return send(null); });
+        delete trashFailedIds[oldId];
+        return trashSaveFile(oldId).then(function () { return send([f.id]); });
       }
-      /* Repli : si l'écriture dans le dossier détecté est refusée
-         (dossier pas créé par l'app), on crée le fichier de sauvegarde
-         à la racine du Drive plutôt que de perdre la synchro. */
-      if (drive.fileId) throw err;
-      return send(null);
+      throw err;
     })
     .then(function () {
       drive.pushPending = false;
+      drive.lastSaveOkAt = Date.now();
+      drive.saveDirty = false;
       setSyncStatus("synchronisé · " + new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }), "on");
       return true;
     })
@@ -4690,6 +4824,7 @@ function syncNow() {
     drive.syncPromise = null;
     drive.lastSyncAt = Date.now();
     drive.pushPending = !ok;
+    if (ok) drive.saveDirty = false;
     if (drive.syncQueued) { drive.syncQueued = false; return syncNow(); }
     return ok;
   };
@@ -4722,6 +4857,8 @@ function syncNow() {
             updateFicheGrid();
           }
           if (files.length === 1 && mergedJson === JSON.stringify(remoteMerged)) {
+            drive.lastSaveOkAt = Date.now();
+            drive.saveDirty = false;
             setSyncStatus("synchronisé · " + new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }), "on");
             return true;
           }
@@ -5215,6 +5352,20 @@ setInterval(function () {
   lastReconnectTry = now;
   silentReconnectAndRefresh();
 }, 30000);
+/* Fichier unique partagé entre tous les appareils : un appareil
+   ouvert qui n'est pas en partie relit le fichier Drive toutes
+   les 20 s, pour afficher la même sauvegarde que les autres
+   appareils sans attendre un geste, un retour au premier plan ou
+   sa propre modification. Sauvegarder sur l'iPad apparaît donc
+   sur le desktop laissé ouvert, et inversement. En pleine partie,
+   on ne relit pas : la fiche ouverte fait foi localement, et la
+   synchro se fait à chaque modification et à la fermeture. */
+setInterval(function () {
+  if (!drive.connected || document.hidden) return;
+  if (inPlay()) return;
+  if (Date.now() - (drive.lastSyncAt || 0) < 20000) return;
+  syncNow();
+}, 20000);
 /* Envoi en attente après un échec : il repart dès que la connexion
    Google remarche (reconnexion, renouvellement du jeton, retour
    dans l'onglet), jamais seulement à la prochaine modification. */
