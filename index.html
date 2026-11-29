@@ -519,16 +519,17 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
    une seule dimension (--die-size) ; aucune variante de taille. */
 .die { position: relative; flex-shrink: 0; width: var(--die-size); height: var(--die-size); border-radius: 0.5rem; box-sizing: border-box; }
 .die .pip { position: absolute; width: 18%; height: 18%; border-radius: 50%; }
-/* Chiffre au lieu des points (réglage du sac de dés) : fonte
-   Dungeon Pages (Nicolas), doré orné, ombre gravée pour rester
-   lisible sur les faces claires comme sur les faces foncées. */
-/* Chiffres sur les dés : aucun ombrage (text-shadow retiré, c'était
-   laid et dur à lire). La couleur vient du style du dé (style.pip,
-   posée en ligne par dieHtml/miniDieHtml) : brun foncé sur les Bons
-   Dés aux faces claires, clair sur les Dés maléfiques aux faces
-   sombres, exactement comme les points. Le brun foncé ci-dessous
-   n'est que le repli si aucun style n'est passé. */
+/* Chiffre au lieu des points (réglage du sac de dés), fonte
+   Dungeon Pages (Nicolas). Deux looks distincts, demandés tels
+   quels : sur les Bons Dés, le chiffre est en brun foncé (la
+   couleur du style du dé, style.pip, posée en ligne par
+   dieHtml/miniDieHtml ; le brun ci-dessous est le repli) et SANS
+   ombre. Sur les Dés maléfiques, le chiffre garde exactement son
+   look d'origine, doré orné et ombre gravée : .die-num.evil
+   ci-dessous reprend la couleur et l'ombre d'avant, sans aucune
+   couleur posée en ligne. */
 .die-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: calc(var(--die-size) * 0.62); line-height: 1; color: #241d12; }
+.die-num.evil { color: #d9a83f; text-shadow: 0 1px 1px rgba(24, 18, 6, 0.65), 0 0 3px rgba(24, 18, 6, 0.35); }
 .markable { background: none; border: none; padding: 0; border-radius: 0.5rem; min-height: 0; flex-shrink: 0; width: var(--die-size); height: var(--die-size); display: block; box-sizing: border-box; transition: filter 0.15s; touch-action: none; }
 .markable:not(:disabled):hover { filter: brightness(1.1); }
 .markable:disabled { cursor: default; }
@@ -591,8 +592,9 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
 /* Distance entre le X et le segmented : exactement celle entre le
    bouton de brassage et le premier dé dans la barre de dés, soit
    2 rem au total (gap 0.5 + spacer8 0.5 + gap 0.5 + padding de la
-   bande 0.5). Ici : gap du pied 0.625 + ce séparateur 1.375 = 2. */
-.vf-sep-x { width: 1.375rem; flex-shrink: 0; }
+   bande 0.5). Ici, le séparateur est pris entre DEUX gaps du pied
+   de 0.625 : 0.625 + 0.75 + 0.625 = 2 rem, pas un de plus. */
+.vf-sep-x { width: 0.75rem; flex-shrink: 0; }
 .vf-spacer { min-width: 2.25rem; flex: 1; }
 .vf-spacer9 { width: 2.25rem; flex-shrink: 0; }
 /* Les ronds de couleurs, les ronds de taille de trait et le bouton
@@ -870,11 +872,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMTQ=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMTU=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.14";
+var APP_VERSION = "20261129.15";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -2632,10 +2634,16 @@ var PIPS = {
    dés. Par défaut (rien dans la config), les dés gardent les
    points. Préférence globale de l'appareil, comme les thèmes. */
 function diceNumbersOn() { return !!loadCfg().diceNumbers; }
-function dieHtml(value, style, label, isRolling) {
+function dieHtml(value, style, label, isRolling, evil) {
   var html = '<div class="die' + (isRolling ? " dice-rolling" : "") + '" role="img" aria-label="' + esc(label) + " : " + value + '" style="background:' + style.face + ";box-shadow:0 0 0 1px " + style.ring + '">';
   if (diceNumbersOn()) {
-    html += '<span class="die-num" style="color:' + style.pip + '" aria-hidden="true">' + value + "</span>";
+    if (evil) {
+      /* Dés maléfiques : chiffre exactement comme à l'origine,
+         doré et ombre gravée via .die-num.evil, rien en ligne. */
+      html += '<span class="die-num evil" aria-hidden="true">' + value + "</span>";
+    } else {
+      html += '<span class="die-num" style="color:' + style.pip + '" aria-hidden="true">' + value + "</span>";
+    }
   } else {
     var pips = PIPS[value] || PIPS[1];
     pips.forEach(function (rc) {
@@ -2647,7 +2655,7 @@ function dieHtml(value, style, label, isRolling) {
 function markableDieHtml(value, style, label, played, disabled, key) {
   return '<button type="button" class="markable" data-die="' + key + '"' + (disabled ? " disabled" : "")
     + ' aria-pressed="' + played + '" aria-label="' + esc(label) + " : " + value + (played ? ", déjà joué" : "") + '">'
-    + '<span class="die-wrap' + (played ? " played" : "") + '">' + dieHtml(value, style, label, rolling) + "</span></button>";
+    + '<span class="die-wrap' + (played ? " played" : "") + '">' + dieHtml(value, style, label, rolling, key.charAt(0) === "e") + "</span></button>";
 }
 function bindDiceKeys(container) {
   Array.prototype.forEach.call(container.querySelectorAll("[data-die]"), function (b) {
@@ -3892,7 +3900,13 @@ function stepperHtml(label, value, kind, max) {
 function miniDieHtml(style, selected, kind) {
   var html = '<button type="button" class="minidie' + (selected ? " sel" : "") + '" data-style="' + kind + ":" + style.id + '" aria-pressed="' + selected + '" aria-label="Look des dés : ' + esc(style.label) + '" title="' + esc(style.label) + '" style="background:' + style.face + '">';
   if (diceNumbersOn()) {
-    html += '<span class="die-num" style="color:' + style.pip + '" aria-hidden="true">5</span>';
+    if (kind === "evil") {
+      /* Dés maléfiques : chiffre exactement comme à l'origine,
+         doré et ombre gravée via .die-num.evil, rien en ligne. */
+      html += '<span class="die-num evil" aria-hidden="true">5</span>';
+    } else {
+      html += '<span class="die-num" style="color:' + style.pip + '" aria-hidden="true">5</span>';
+    }
   } else {
     var pips = PIPS[5];
     pips.forEach(function (rc) {
