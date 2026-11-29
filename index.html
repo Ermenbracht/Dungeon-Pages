@@ -772,11 +772,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMw==) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuNA==) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.3";
+var APP_VERSION = "20261129.4";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -1577,7 +1577,7 @@ function buildHome(m) {
   m.innerHTML =
     '<section class="home-head"><div class="title-row">'
     + '<h1 class="app-title">Dungeon Pages</h1>'
-    + '<button type="button" class="btn-accent h9" id="btn-mix">' + icon("dices", 16) + "Mix au hasard</button>"
+    + '<button type="button" class="btn-accent h9" id="btn-mix">' + icon("dices", 16) + "Options d'aventure</button>"
     + '</div><div id="mixmount"></div></section>'
     + '<section class="pb4" id="home-sessions"></section>'
     + '<section class="pb8"><div><label class="sr-only" for="recherche">Rechercher une fiche par héros, classe ou lieu</label>'
