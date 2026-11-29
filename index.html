@@ -892,7 +892,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.20";
+var APP_VERSION = "20261129.21";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -4453,15 +4453,25 @@ function scheduleDrivePush() {
    L'indicateur de la barre du haut dit la vérité, à la seconde
    près : « Sauvegardé à HH:MM:SS » seulement quand Drive a
    confirmé l'envoi ; sinon il dit ce qui se passe vraiment
-   (envoi en cours, en attente, ou enregistré sur cet appareil
-   seulement). Il se met à jour à chaque persist, à chaque état de
-   synchro (setSyncStatus) et à la fin de chaque sauvegarde
-   manuelle. */
+   (en attente, ou enregistré sur cet appareil seulement), mais
+   jamais de texte « en cours » pendant un envoi. Il se met à
+   jour à chaque persist, à chaque état de synchro (setSyncStatus),
+   à la fin de chaque cycle de synchro (finish dans syncNow) et
+   à la fin de chaque sauvegarde manuelle. */
 function saveTimeStr(d) {
   return d.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 function currentSaveLabel() {
-  if (drive.syncing || drive.pushing) return { t: "Sauvegarde en cours…", err: false };
+  /* Pendant un envoi, aucun texte « en cours » à côté du nuage
+     (l'utilisateur ne veut pas de ce texte) : on garde la dernière
+     heure confirmée, et elle se met à jour dès que Drive confirme
+     le nouvel envoi (voir le réaffichage en fin de cycle, dans
+     finish() de syncNow). */
+  if (drive.syncing || drive.pushing) {
+    if (drive.lastSaveOkAt) return { t: "Sauvegardé à " + saveTimeStr(new Date(drive.lastSaveOkAt)), err: false };
+    if (lastLocalSaveAt) return { t: "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)), err: false };
+    return { t: "", err: false };
+  }
   if (drive.pushPending) return { t: "Envoi en attente, touche le nuage", err: true };
   if (drive.saveDirty) {
     if (!drive.connected) return { t: lastLocalSaveAt ? "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)) : "Sur cet appareil", err: false };
@@ -4717,7 +4727,7 @@ function pushToDrive() {
       setSyncStatus("échec d'envoi · " + ((err && err.message) || "erreur inconnue"), "busy");
       return false;
     })
-    .finally(function () { drive.pushing = false; drive.pushPromise = null; });
+    .finally(function () { drive.pushing = false; drive.pushPromise = null; renderSaveStatus(); });
   return drive.pushPromise;
 }
 /* Fusion de deux sauvegardes (locale + Drive) au lieu du
@@ -4825,6 +4835,13 @@ function syncNow() {
     drive.lastSyncAt = Date.now();
     drive.pushPending = !ok;
     if (ok) drive.saveDirty = false;
+    /* Réafficher l'étiquette MAINTENANT que les drapeaux « en
+       cours » sont retombés : tous les affichages pendant le cycle
+       passaient par setSyncStatus pendant que la synchro roulait
+       encore, donc sans ce réaffichage final, l'étiquette à côté
+       du nuage restait figée sur son état pendant l'envoi alors
+       que la sauvegarde, elle, avait bien abouti. */
+    renderSaveStatus();
     if (drive.syncQueued) { drive.syncQueued = false; return syncNow(); }
     return ok;
   };
