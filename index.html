@@ -620,11 +620,14 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
 .eraser-btn { height: var(--die-size); width: var(--die-size); min-height: var(--die-size); min-width: var(--die-size); flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.5rem; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: filter 0.15s; }
 .eraser-btn:hover { filter: brightness(1.25); }
 .eraser-btn[aria-pressed="true"] { background: var(--gold); color: #241d12; }
-/* État de la sauvegarde, juste à côté du nuage dans la barre du
-   haut : il dit, à la seconde près, quand la dernière sauvegarde
-   confirmée par Drive est partie. */
-.nav-save-status { flex: 0 1 auto; min-width: 0; margin-left: 0.35rem; font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--dim-on-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nav-save-status.err { color: #e0b64f; }
+/* Aucun message de sauvegarde dans la barre du haut : ni
+   « Sauvegardé à… », ni « Sauvegarde en cours… », jamais.
+   La sauvegarde continue en arrière-plan, sans texte affiché. */
+/* Bas du menu nuage : le numéro de version, aligné à droite sur
+   la même ligne que « Dossier des fiches », centré verticalement
+   avec lui. */
+.sync-bottom-row { justify-content: space-between; align-items: center; }
+.sync-bottom-row .app-version { margin-left: auto; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ---------- Sac de dés ---------- */
 .bag-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
@@ -868,8 +871,9 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
     <div class="row">
       <span class="status">Dossier des sauvegardes : <b id="drive-folder-name">non détecté</b></span>
     </div>
-    <div class="row">
+    <div class="row sync-bottom-row">
       <span class="status">Dossier des fiches : <b id="drive-fiches-folder-name">non détecté</b></span>
+      <span class="status app-version" id="app-version-label" aria-label="Version de l'app"></span>
     </div>
   </div>
 </div>
@@ -892,7 +896,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.21";
+var APP_VERSION = "20261129.22";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -1658,8 +1662,7 @@ function renderNav() {
     + '</span><span class="lbl">Sac de dés</span>'
     + "</button>";
   html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages et sauvegarde immédiate">'
-    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>'
-    + '<span class="nav-save-status" id="nav-save-status" role="status" aria-live="polite"></span>';
+    + '<span class="icowrap">' + icon("cloud", 16) + '<span class="dot' + (typeof drive !== "undefined" && drive && drive.dotState ? " " + drive.dotState : "") + '" id="cloud-dot"></span></span></button>';
   if (showFsBtn) {
     html += '<button type="button" class="navbtn fs-only" id="nav-fs" aria-pressed="' + fsState + '" aria-label="Plein écran">'
       + icon(fsState ? "minimize" : "maximize", 18) + "</button>";
@@ -1673,10 +1676,9 @@ function renderNav() {
   /* Un seul appui sur le nuage : les Réglages s'ouvrent comme
      avant ET une sauvegarde immédiate part en même temps
      (forceSaveNow : écriture locale instantanée, puis envoi Drive
-     sans délai). L'indicateur juste à côté affiche l'heure exacte
-     de la sauvegarde confirmée. */
+     sans délai). Aucun texte de sauvegarde ne s'affiche dans la
+     barre : la sauvegarde part en silence. */
   el("nav-cloud").addEventListener("click", function () { openSyncModal(); forceSaveNow(); });
-  renderSaveStatus();
 }
 /* Partie en cours : rouverte telle quelle quand on revient sur Aventures,
    même après un détour par les Règlements ou l'Accueil. */
@@ -4449,46 +4451,17 @@ function scheduleDrivePush() {
   clearTimeout(drive.timer);
   drive.timer = setTimeout(function () { syncNow(); }, 400);
 }
-/* ---------------- État de sauvegarde affiché (à côté du nuage) ----------------
-   L'indicateur de la barre du haut dit la vérité, à la seconde
-   près : « Sauvegardé à HH:MM:SS » seulement quand Drive a
-   confirmé l'envoi ; sinon il dit ce qui se passe vraiment
-   (en attente, ou enregistré sur cet appareil seulement), mais
-   jamais de texte « en cours » pendant un envoi. Il se met à
-   jour à chaque persist, à chaque état de synchro (setSyncStatus),
-   à la fin de chaque cycle de synchro (finish dans syncNow) et
-   à la fin de chaque sauvegarde manuelle. */
-function saveTimeStr(d) {
-  return d.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
-function currentSaveLabel() {
-  /* Pendant un envoi, aucun texte « en cours » à côté du nuage
-     (l'utilisateur ne veut pas de ce texte) : on garde la dernière
-     heure confirmée, et elle se met à jour dès que Drive confirme
-     le nouvel envoi (voir le réaffichage en fin de cycle, dans
-     finish() de syncNow). */
-  if (drive.syncing || drive.pushing) {
-    if (drive.lastSaveOkAt) return { t: "Sauvegardé à " + saveTimeStr(new Date(drive.lastSaveOkAt)), err: false };
-    if (lastLocalSaveAt) return { t: "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)), err: false };
-    return { t: "", err: false };
-  }
-  if (drive.pushPending) return { t: "Envoi en attente, touche le nuage", err: true };
-  if (drive.saveDirty) {
-    if (!drive.connected) return { t: lastLocalSaveAt ? "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)) : "Sur cet appareil", err: false };
-    return { t: "À sauvegarder", err: false };
-  }
-  if (drive.lastSaveOkAt) return { t: "Sauvegardé à " + saveTimeStr(new Date(drive.lastSaveOkAt)), err: false };
-  if (lastLocalSaveAt) return { t: "Sur cet appareil à " + saveTimeStr(new Date(lastLocalSaveAt)), err: false };
-  return { t: "", err: false };
-}
-function renderSaveStatus() {
-  if (typeof drive === "undefined" || !drive) return;
-  var n = el("nav-save-status");
-  if (!n) return;
-  var lab = currentSaveLabel();
-  if (n.textContent !== lab.t) n.textContent = lab.t;
-  n.classList.toggle("err", !!lab.err);
-}
+/* ---------------- Aucun message de sauvegarde affiché ----------------
+   L'utilisateur ne veut JAMAIS de texte de sauvegarde dans la
+   barre du haut : ni « Sauvegardé à… », ni « Sauvegarde en
+   cours… », ni aucun autre libellé du même genre. La sauvegarde
+   et la synchro Drive continuent en arrière-plan exactement
+   comme avant ; seul l'affichage est supprimé, pour toujours.
+   renderSaveStatus reste appelée aux mêmes endroits qu'avant
+   (persist, setSyncStatus, fin de synchro, sauvegarde manuelle)
+   mais ne fait plus rien : aucun élément n'existe pour recevoir
+   ce texte et aucun libellé n'est produit. */
+function renderSaveStatus() {}
 /* Déclenche tout de suite le cycle de synchro qui attendait son
    délai, sans attendre : sert quand la page se cache ou se ferme,
    et pour la sauvegarde manuelle du nuage. */
@@ -4507,8 +4480,7 @@ function kickDriveSyncNow() {
    Elle écrit d'abord tout, tout de suite, sur l'appareil (traits
    en attente, dés en attente, état complet), puis elle lance le
    cycle de synchro Drive sans aucun délai et rend la main quand
-   Drive a confirmé (ou échoué) : l'indicateur à côté du nuage
-   affiche alors l'heure exacte de la sauvegarde confirmée. Si
+   Drive a confirmé (ou échoué), sans afficher aucun message. Si
    Google n'est pas joint, la copie locale est déjà à jour et la
    reconnexion silencieuse part en arrière-plan ; l'envoi suivra
    dès qu'elle aboutit (pushPending et les relances existantes). */
@@ -6337,6 +6309,8 @@ var _resetBtn = el("btn-reset"); if (_resetBtn) _resetBtn.addEventListener("clic
 function openSyncModal() {
   var cfg = loadCfg();
   if (cfg.clientId) el("drive-client-id").value = cfg.clientId;
+  var ver = el("app-version-label");
+  if (ver) ver.textContent = APP_VERSION;
   renderFolder();
   renderFichesFolder();
   applyDeviceMode();
