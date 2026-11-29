@@ -475,10 +475,10 @@ body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - 2 * var(
 .spacer8 { width: 0.5rem; flex-shrink: 0; }
 .db-strip { display: flex; min-width: 0; flex: 1; align-items: center; gap: 0.375rem; overflow-x: auto; padding: 0.5rem; }
 .db-group { display: flex; align-items: center; gap: 0.375rem; }
-/* Entre les bons dés et les dés maléfiques : un espace vide de la
-   largeur d'un dé (l'écart de la rangée de chaque côté complète la
-   largeur du dé). */
-.db-gap { width: calc(var(--die-size) - 0.75rem); flex-shrink: 0; }
+/* Entre les bons dés et les dés maléfiques : un espace vide d'un
+   demi-dé au total (l'écart de la rangée, 0,375 rem de chaque côté,
+   complète le demi-dé). */
+.db-gap { width: calc(var(--die-size) / 2 - 0.75rem); flex-shrink: 0; }
 .db-sep { height: calc(var(--die-size) - 0.5rem); width: 1px; flex-shrink: 0; background: var(--border-dark); margin-left: calc(var(--die-size) / 2 - 0.375rem); margin-right: calc(var(--die-size) / 2 - 0.375rem); }
 .db-chip { display: flex; flex-shrink: 0; align-items: center; gap: 0.625rem; border-radius: 9999px; background: var(--bg); height: var(--die-size); box-sizing: border-box; padding: 0 0.8rem 0 0.375rem; box-shadow: inset 0 0 0 1px var(--border-dark); border: none; font: inherit; cursor: pointer; transition: filter 0.15s; }
 .db-chip:hover { filter: brightness(1.15); }
@@ -590,7 +590,13 @@ body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - 2 * var(
 .btn-roll:not(:disabled):hover { background: var(--accent-deep); }
 .btn-roll:disabled { opacity: 0.4; }
 .bag-body { min-height: 0; flex: 1; overflow-y: auto; padding: 0.75rem 1rem; }
-.bag-dice-grid { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; column-gap: calc(0.5rem + var(--die-size) / 2); }
+/* Les deux groupes de dés sont collés à gauche, colonnes à la
+   largeur de leur contenu : l'écart visible entre les Bons Dés et
+   les Dés maléfiques est donc exactement le column-gap, réduit de
+   moitié (28 px au lieu de 56 px, soit 1 rem + la largeur d'un dé).
+   Avec des colonnes en 1fr, la fenêtre absorbait la différence et
+   la distance visible ne changeait pas. */
+.bag-dice-grid { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: start; column-gap: calc(0.5rem + var(--die-size) / 2); }
 .bag-dice-title { font-family: var(--font-display); white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--dim); margin: 0; }
 .bag-dice-row { margin-top: 0.375rem; display: flex; flex-wrap: nowrap; gap: 0.375rem; }
 /* Ajouter / retirer un dé directement dans la zone des dés du sac :
@@ -780,11 +786,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuNw==) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuOA==) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.7";
+var APP_VERSION = "20261129.8";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -850,9 +856,12 @@ var PEN_COLORS = [
   { id: "bleu", label: "Stylo bleu", value: "#1d4ed8" },
   { id: "rouge", label: "Stylo rouge", value: "#b3402a" }
 ];
+/* Tailles de trait, la même échelle pour le Pencil et pour le
+   doigt : le fin est deux fois plus fin qu'avant (0,0016), et le
+   moyen reprend la largeur que le fin avait avant (0,0032). */
 var PEN_SIZES = [
-  { id: "fin", label: "Trait fin", width: 0.0032 },
-  { id: "moyen", label: "Trait moyen", width: 0.0058 },
+  { id: "fin", label: "Trait fin", width: 0.0016 },
+  { id: "moyen", label: "Trait moyen", width: 0.0032 },
   { id: "epais", label: "Trait épais", width: 0.0105 }
 ];
 var ERASER_SIZES = [
@@ -3486,8 +3495,8 @@ function renderViewerTools() {
       html += '<button type="button" class="size-btn' + (V.eraserSize === s.id ? " on" : "") + '" data-esize="' + s.id + '" aria-label="' + s.label + '" aria-pressed="' + (V.eraserSize === s.id) + '"><span class="size-dot" style="width:' + d + "px;height:" + d + 'px"></span></button>';
     });
   } else {
-    PEN_SIZES.filter(function (s) { return s.id !== "epais"; }).forEach(function (s, i) {
-      var d = 5 + i * 4;
+    PEN_SIZES.filter(function (s) { return s.id !== "epais"; }).forEach(function (s) {
+      var d = Math.max(3, Math.round(s.width / 0.0032 * 5));
       html += '<button type="button" class="size-btn' + (V.penSize === s.id ? " on" : "") + '" data-psize="' + s.id + '" aria-label="' + s.label + '" aria-pressed="' + (V.penSize === s.id) + '"><span class="size-dot" style="width:' + d + "px;height:" + d + 'px"></span></button>';
     });
     PEN_COLORS.forEach(function (c) {
@@ -3833,7 +3842,7 @@ function renderBagDice() {
   var dialog = el("bag-dialog");
   if (dialog && view) {
     var rowW = function (n) { return (n <= 0 ? 128 : Math.max(128, n * 40 + (n - 1) * 6)) + 76; }; /* 40 = --die-size, la taille unique des dés ; 76 = les boutons − / + au bout de la rangée */
-    var w = Math.max(448, rowW(view.goodVals.length) + rowW(view.evilVals.length) + 56 + 32); /* 56 = écart entre les deux groupes de dés (1rem + la largeur d'un dé), 32 = les marges du panneau */
+    var w = Math.max(448, rowW(view.goodVals.length) + rowW(view.evilVals.length) + 28 + 32); /* 28 = écart entre les deux groupes de dés (la moitié de 1 rem + la largeur d'un dé), 32 = les marges du panneau */
     dialog.style.maxWidth = "min(" + w + "px, calc(100dvw - 1.5rem))";
   }
   /* Bouton Monstre errant et sa bulle suivent l'état des dés. */
