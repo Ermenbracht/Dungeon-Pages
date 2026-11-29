@@ -124,27 +124,29 @@ input, select { font: inherit; }
 #mainnav { display: flex; align-items: center; width: 100%; height: 2.75rem; padding: 0 0.75rem; box-sizing: border-box; }
 
 /* ---------- Mode appareil (Réglages : Tablette / Ordinateur) ---------- */
-:root { --nav-h: 2.75rem; }
-/* Mode tablette : TOUT le contenu de l'app descend sous le flou iOS
-   du haut de l'écran, d'exactement la hauteur du menu du haut
-   (--nav-h, mesurée en JS sur le menu réel, au pixel près).
-   Décalage global : page, menu, modales, sac de dés, légende, aide. */
-body.appareil-tablette { padding-top: var(--nav-h); background: var(--bg); }
-body.appareil-tablette .navbar-wrap { top: var(--nav-h); }
-body.appareil-tablette .modal { padding-top: calc(1.2rem + var(--nav-h)); }
+:root { --nav-h: 2.75rem; --nav-shift: calc(var(--nav-h) / 2); }
+/* Mode tablette : le contenu de l'app descend sous le flou iOS
+   du haut de l'écran. Le décalage (--nav-shift) vaut la MOITIÉ de
+   la hauteur du menu du haut (--nav-h, mesurée en JS sur le menu
+   réel, au pixel près) : à pleine hauteur, le contenu descendait
+   trop bas. Décalage global : page, menu, modales, sac de dés,
+   légende, aide. */
+body.appareil-tablette { padding-top: var(--nav-shift); background: var(--bg); }
+body.appareil-tablette .navbar-wrap { top: var(--nav-shift); }
+body.appareil-tablette .modal { padding-top: calc(1.2rem + var(--nav-shift)); }
 body.appareil-tablette .bag-dialog,
-body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + var(--nav-h)); max-height: calc(100dvh - 1.5rem - var(--nav-h)); }
+body.appareil-tablette .legend-dialog { top: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + var(--nav-shift)); max-height: calc(100dvh - 1.5rem - var(--nav-shift)); }
 /* Bandeau opaque de la hauteur du menu, fixé tout en haut de l'écran :
    pendant le défilement, AUCUN contenu ne peut apparaître dans la zone
    du flou iOS, au-dessus du menu. Le menu (z-index 40) reste juste sous
    le bandeau (39) ; les fenêtres (60 et +) passent par-dessus. */
 body.appareil-tablette::before {
-  content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--nav-h);
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--nav-shift);
   background: var(--bg); z-index: 39; pointer-events: none;
 }
 /* La fiche ouverte occupe l'écran SOUS le décalage + le menu : sa
    hauteur enlève les deux, sinon sa barre du bas déborde de la fenêtre. */
-body.appareil-tablette .selwrap { height: calc(100dvh - 2 * var(--nav-h)); }
+body.appareil-tablette .selwrap { height: calc(100dvh - var(--nav-h) - var(--nav-shift)); }
 /* Sélecteur d'appareil et thème global dans Réglages */
 .mode-switch { display: flex; gap: 0.55rem; }
 .mode-switch button { flex: 1; }
@@ -377,7 +379,7 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
    et le zoom élargit la colonne des pages DANS cette fenêtre, sans
    jamais couper de page hors d'atteinte. */
 #mainview.mainwrap-rules { max-width: none; padding: 0; height: calc(100dvh - 2.75rem - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; }
-body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - 2 * var(--nav-h)); }
+body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - var(--nav-h) - var(--nav-shift)); }
 .regles { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
 .rules-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0.75rem 1rem 1.25rem; }
 @media (min-width: 640px) { .rules-scroll { padding: 1rem 1.25rem 1.5rem; } }
@@ -786,11 +788,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuOQ==) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMTA=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.9";
+var APP_VERSION = "20261129.10";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -4445,7 +4447,7 @@ function acceptDriveToken(accessToken, expiresIn) {
   drive.expiresAt = Date.now() + Math.max(120, secs - 120) * 1000;
   clearTimeout(drive.renewTimer);
   drive.renewTimer = setTimeout(function () {
-    ensureDriveToken().catch(function () {});
+    renewDriveToken().catch(function () {});
   }, Math.max(60000, (secs - 240) * 1000));
   /* Le jeton est gardé dans la configuration locale avec
      son heure d'expiration : au prochain refresh, tant
@@ -4728,23 +4730,61 @@ function rememberDriveEmail() {
       .catch(function () {});
   } catch (e) {}
 }
+/* Renouvellement silencieux RÉEL du jeton : demande un jeton neuf
+   à Google sans fenêtre (la session Google du navigateur suffit).
+   C'est lui que les minuteries de renouvellement appellent. Avant
+   ce correctif, elles appelaient ensureDriveToken, qui voyait le
+   jeton encore valide et repartait sans rien demander ni
+   reprogrammer : le jeton expirait donc pour de vrai au bout
+   d'environ une heure, l'appel Drive suivant recevait un 401, le
+   renouvellement de secours échouait souvent sur iPad, la session
+   était déclarée expirée et la bulle du nuage restait brune alors
+   que le compte Drive, lui, fonctionnait. Ici, un échec ne
+   déconnecte rien et n'efface rien : on réessaie tout seul une
+   minute plus tard, et la bulle ne bouge pas tant qu'un vrai appel
+   Drive n'a pas échoué. */
+var driveRenewRetry = null;
+function renewDriveToken() {
+  if (!clientId()) return Promise.reject(new Error("client-id"));
+  /* Avant le premier geste sur la page, aucune demande à Google :
+     on repousse le renouvellement, il partira au premier toucher. */
+  if (!driveGestureSeen) {
+    clearTimeout(driveRenewRetry);
+    driveRenewRetry = setTimeout(function () { renewDriveToken().catch(function () {}); }, 30000);
+    return Promise.reject(new Error("gesture"));
+  }
+  return requestDriveToken(false).then(function (t) {
+    clearTimeout(driveRenewRetry);
+    /* Jeton neuf obtenu : la connexion est vivante, la bulle
+       redevient verte, et un envoi en attente repart tout de suite,
+       sans attendre la prochaine modification. */
+    setSyncStatus("connecté", "on");
+    retryPendingPush();
+    return t;
+  }).catch(function (err) {
+    if (!oauthRelayNeeded()) {
+      clearTimeout(driveRenewRetry);
+      driveRenewRetry = setTimeout(function () { renewDriveToken().catch(function () {}); }, 60000);
+    }
+    throw err;
+  });
+}
 /* Renouvellement silencieux du jeton : réutilise le jeton courant
-   tant qu'il est valide, sinon en demande un nouveau sans afficher
-   la fenêtre Google (la session Google du navigateur suffit). */
+   tant qu'il lui reste plus de 5 minutes, sinon en demande un
+   nouveau sans afficher la fenêtre Google (la session Google du
+   navigateur suffit). */
 function ensureDriveToken() {
-  if (drive.connected && drive.token && drive.expiresAt && Date.now() < drive.expiresAt) {
+  if (drive.connected && drive.token && drive.expiresAt && Date.now() < drive.expiresAt - 300000) {
     return Promise.resolve(drive.token);
   }
-  if (restoreDriveToken()) return Promise.resolve(drive.token);
+  if (restoreDriveToken() && drive.expiresAt && Date.now() < drive.expiresAt - 300000) return Promise.resolve(drive.token);
   /* Aucune demande automatique avant le premier geste de
      l'utilisateur sur la page : c'est ce qui empêche la fenêtre
      de reconnexion Google de surgir toute seule à chaque refresh.
      Le premier toucher ou clic relance la reconnexion silencieuse
      (voir noteDriveGesture). */
   if (!driveGestureSeen) return Promise.reject(new Error("gesture"));
-  /* Jeton frais obtenu : un envoi en échec repart tout de suite,
-     sans attendre la prochaine modification. */
-  return requestDriveToken(false).then(function (t) { retryPendingPush(); return t; });
+  return renewDriveToken();
 }
 /* Jeton Google gardé dans la configuration locale : au refresh,
    s'il est encore valide, la connexion repart tout de suite avec
@@ -4760,7 +4800,7 @@ function restoreDriveToken() {
   drive.connected = true;
   drive.expiresAt = cfg.driveTokenExp;
   clearTimeout(drive.renewTimer);
-  drive.renewTimer = setTimeout(function () { ensureDriveToken().catch(function () {}); }, Math.max(30000, left - 240000));
+  drive.renewTimer = setTimeout(function () { renewDriveToken().catch(function () {}); }, Math.max(30000, left - 240000));
   return true;
 }
 function clearStoredDriveToken() {
@@ -4777,10 +4817,22 @@ function clearStoredDriveToken() {
    que Google n'est pas connecté, la reconnexion silencieuse se
    fait en arrière-plan. */
 var driveGestureSeen = false;
+var lastReconnectTry = 0;
 function noteDriveGesture() {
-  if (driveGestureSeen) return;
+  var first = !driveGestureSeen;
   driveGestureSeen = true;
-  if (clientId() && !drive.connected) silentReconnectAndRefresh();
+  if (!clientId() || drive.connected) return;
+  /* Reconnexion automatique à chaque geste tant que Google n'est
+     pas joint (au plus une tentative toutes les 20 s) : avant,
+     seul le tout premier geste de la page la relançait ; si elle
+     échouait, ou si la session expirait ensuite, la bulle restait
+     brune jusqu'à une reconnexion manuelle alors que le Drive
+     fonctionnait. Là, l'app se reconnecte toute seule dès que
+     l'utilisateur retouche l'écran. */
+  var now = Date.now();
+  if (!first && now - lastReconnectTry < 20000) return;
+  lastReconnectTry = now;
+  silentReconnectAndRefresh();
 }
 document.addEventListener("pointerdown", noteDriveGesture);
 document.addEventListener("keydown", noteDriveGesture);
