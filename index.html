@@ -73,15 +73,15 @@
 *::-webkit-scrollbar-thumb:hover { background: rgba(150, 128, 92, 0.8); }
 *::-webkit-scrollbar-corner { background: transparent; }
 html, body { margin: 0; padding: 0; background: var(--bg); }
-/* Gouttière de la barre de défilement de la fenêtre réservée en
-   permanence. Selon la vue, la page défile dans la fenêtre (Accueil,
-   Aventures) ou dans sa propre zone à hauteur fixe (Règlements) : la
-   barre de la fenêtre est donc présente dans un cas, absente dans
-   l'autre. Sans gouttière réservée, la largeur utile change d'une
-   vue à l'autre et le menu du haut, centré, se décale à chaque
-   changement de vue. Avec la gouttière toujours réservée, la largeur
-   ne bouge jamais et le menu reste exactement à la même place. */
-html { scrollbar-gutter: stable; }
+/* Le document ne défile JAMAIS : une seule zone défile à la fois,
+   toujours bord à bord, et sa barre est la seule visible, collée au
+   bord droit de l'écran. Avant, la fenêtre défilait en plus de la
+   zone de contenu de l'Accueil (sa hauteur calculée dépassait
+   l'écran d'un cran) : deux barres en même temps, celle de la
+   fenêtre au bord de l'écran et celle de la zone à côté de la
+   liste de fiches. */
+html, body { height: 100%; }
+body { overflow: hidden; }
 body { font-family: var(--font-sans); }
 button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
 button { font: inherit; cursor: pointer; }
@@ -109,7 +109,9 @@ input, select { font: inherit; }
 
 /* ---------- Coquille ---------- */
 #approot {
-  min-height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background-color: var(--bg);
   color: var(--text-on-dark);
   position: relative;
@@ -133,6 +135,17 @@ input, select { font: inherit; }
   pointer-events: none;
 }
 .mainwrap { margin: 0 auto; width: 100%; max-width: 72rem; padding: 0 1rem 2.5rem; }
+/* #mainview est LA zone qui défile, dans toutes les vues : il
+   occupe toute la largeur de l'écran, donc sa barre de défilement
+   est collée au bord droit de l'écran, jamais à côté du contenu,
+   et toute la hauteur qui reste sous le menu, donnée par la
+   colonne flexible de #approot plutôt que par un calcul de
+   hauteur qui pouvait déborder d'un cran et faire défiler le
+   document en plus (la double barre). Le contenu garde sa
+   colonne centrée : chaque vue centre la sienne (.aventures,
+   .rules-inner, et les sections de l'Accueil juste en dessous). */
+#mainview { flex: 1 1 auto; min-height: 0; max-width: none; overflow-y: auto; overscroll-behavior: contain; }
+#mainview.mainwrap-home > section { width: 100%; max-width: 72rem; margin-left: auto; margin-right: auto; }
 
 /* ---------- Menu du haut ---------- */
 .navbar-wrap { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border-dark); background: var(--bg); padding-top: env(safe-area-inset-top, 0px); }
@@ -147,6 +160,7 @@ input, select { font: inherit; }
    trop bas. Décalage global : page, menu, modales, sac de dés,
    légende, aide. */
 body.appareil-tablette { padding-top: var(--nav-shift); background: var(--bg); }
+body.appareil-tablette #approot { height: calc(100dvh - var(--nav-shift)); }
 body.appareil-tablette .navbar-wrap { top: var(--nav-shift); }
 body.appareil-tablette .modal { padding-top: calc(1.2rem + var(--nav-shift)); }
 body.appareil-tablette .bag-dialog,
@@ -393,8 +407,7 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
    défilement est collée au bord droit de l'écran, jamais au milieu,
    et le zoom élargit la colonne des pages DANS cette fenêtre, sans
    jamais couper de page hors d'atteinte. */
-#mainview.mainwrap-rules { max-width: none; padding: 0; height: calc(100dvh - 2.75rem - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; }
-body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - var(--nav-h) - var(--nav-shift)); }
+#mainview.mainwrap-rules { max-width: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* Vue Accueil : même montage que les Règlements et la fiche. Le
    #mainview devient une fenêtre de la hauteur de l'écran sous le
    menu et c'est LUI qui défile, pas le document. Avant, l'Accueil
@@ -403,8 +416,7 @@ body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - var(--na
    texture fixe apparaissait au-dessus du menu. Là, le document ne
    bouge plus, le menu reste fixe en haut comme sur les autres
    pages, et le dépassement élastique est contenu dans la fenêtre. */
-#mainview.mainwrap-home { height: calc(100dvh - 2.75rem - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; }
-body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav-h) - var(--nav-shift)); }
+#mainview.mainwrap-home { overflow-y: auto; overscroll-behavior: contain; }
 .regles { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
 .rules-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0.75rem 1rem 1.25rem; }
 @media (min-width: 640px) { .rules-scroll { padding: 1rem 1.25rem 1.5rem; } }
@@ -759,6 +771,11 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
 /* ---------- Modale Réglages (synchro Drive) ---------- */
 .modal { position: fixed; inset: 0; z-index: 100; background: rgba(8, 6, 4, 0.66); display: none; align-items: center; justify-content: center; padding: 1.2rem 0.8rem; overflow-y: auto; }
 .modal.show { display: flex; }
+/* Fenêtre ouverte : la barre de la zone derrière le voile se
+   masque, pour qu'il ne reste que celle de la fenêtre, au bord
+   droit de l'écran, jamais deux barres visibles en même temps. */
+body:has(.modal.show) #mainview, body:has(.modal.show) .rules-scroll { scrollbar-color: transparent transparent; }
+body:has(.modal.show) #mainview::-webkit-scrollbar-thumb, body:has(.modal.show) .rules-scroll::-webkit-scrollbar-thumb { background: transparent; }
 /* Centrée au milieu de la page, verticalement et horizontalement :
    les marges automatiques centrent la boîte dans les deux axes, et
    si elle dépasse la hauteur de l'écran, elles tombent à zéro pour
@@ -899,11 +916,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMjA=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMjQ=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.23";
+var APP_VERSION = "20261129.24";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
