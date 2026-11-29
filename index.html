@@ -548,6 +548,13 @@ body.appareil-tablette #mainview.mainwrap-home { height: calc(100dvh - var(--nav
 .viewer-zone { position: relative; flex: 1; min-height: 0; }
 .viewer-scroll { position: absolute; inset: 0; overflow: auto; padding: 0.75rem 1rem 0; touch-action: none; }
 .viewer-scroll.preview { padding-bottom: 0.75rem; }
+/* La zone de la feuille défile toujours (déplacement au doigt, à la
+   main, pincement, molette : le JS pilote scrollLeft/scrollTop),
+   mais sa barre de défilement n'est JAMAIS affichée : elle apparaissait
+   à côté de la feuille, en plus de celle de la fenêtre. La seule barre
+   visible est celle de la fenêtre, complètement à droite. */
+.viewer-scroll { scrollbar-width: none; }
+.viewer-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .sheet-wrap { position: relative; margin: 0 auto; width: 100%; max-width: 860px; user-select: none; -webkit-user-select: none; overflow: hidden; border-radius: 0.75rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6); touch-action: none; background: #fff; }
 .sheet-wrap img { -webkit-user-drag: none; }
 .sheet-img { display: block; width: 100%; height: auto; }
@@ -896,7 +903,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.22";
+var APP_VERSION = "20261129.23";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
