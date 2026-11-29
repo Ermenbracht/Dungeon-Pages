@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta http-equiv="Pragma" content="no-cache" />
@@ -886,6 +887,8 @@ body:has(.modal.show) #mainview::-webkit-scrollbar-thumb, body:has(.modal.show) 
     <hr class="sync-sep" />
     <h3 class="set-h">Configuration de synchronisation</h3>
     <div class="row"><span class="status" id="sync-status">État : <b>local seulement</b></span></div>
+    <div class="row status" id="clock-status" style="display:none"></div>
+    <div class="row status" id="local-save-status"></div>
     <form id="sync-cred-form" autocomplete="on">
       <div class="row">
         <input type="text" class="cred-user" name="username" autocomplete="username" value="Dungeon Pages" tabindex="-1" aria-hidden="true" />
@@ -918,11 +921,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMjY=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMjc=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.26";
+var APP_VERSION = "20261129.27";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -1174,6 +1177,39 @@ function pickOtherFiche(avoidNum, avoidNum2) {
 /* ---------------- Sauvegarde locale ---------------- */
 var SAVE_KEY = "dungeon-pages-statique-save-v1";
 var CFG_KEY = "dungeon-pages-statique-config-v1";
+/* Correctif quota localStorage : les annotations (le gros de la
+   sauvegarde) vivent dans une base IndexedDB séparée de celle des
+   fiches, « dungeon-pages-save-v1 » (stores annotations /
+   annotHistory / meta) ; le localStorage ne garde plus qu'une
+   sauvegarde légère (parties, compteurs, heures des traits,
+   suppressions). Clés compagnes dans localStorage : le drapeau
+   synchrone « .idb » (posé AVANT la bascule, lu à chaque persist :
+   présent = écriture légère + IndexedDB, absent = ancien
+   comportement), la copie de secours légère « .bak » et le tampon
+   « .last-annot » de la fiche ouverte écrit à la fermeture. */
+var SAVE_IDB_FLAG_KEY = SAVE_KEY + ".idb";
+var SAVE_BAK_KEY = SAVE_KEY + ".bak";
+var SAVE_LAST_ANNOT_KEY = SAVE_KEY + ".last-annot";
+var SAVE_DB_NAME = "dungeon-pages-save-v1";
+/* Plafonds de l'historique annuler/refaire sauvegardé, par clé :
+   les piles « refaire » recopient les traits entiers, sans plafond
+   elles gonflaient la sauvegarde sans fin. */
+var UNDO_CAP = 100;
+var REDO_CAP = 20;
+/* « Maintenant » corrigé du décalage d'horloge mesuré contre
+   l'heure des serveurs Google (en-tête Date des réponses Drive,
+   voir noteServerClock) : la fusion entre appareils tranche en
+   comparant les heures des actions, donc un appareil dont
+   l'horloge décale ne doit pas écrire ses actions avec son heure
+   fausse. Réservé aux horodatages d'arbitrage de la sauvegarde
+   (création/touche/suppression de partie, traits) ; les minuteurs,
+   expirations de jeton et heures d'affichage gardent l'heure
+   locale brute. Avant la première réponse Drive (et tant que
+   l'objet drive n'existe pas encore), l'écart vaut 0. */
+function nowCorrectedISO() {
+  var off = (typeof drive !== "undefined" && drive && typeof drive.clockOffsetMs === "number") ? drive.clockOffsetMs : 0;
+  return new Date(Date.now() + off).toISOString();
+}
 /* Données de départ (backup du 2026-11-28) : compteurs 03/37/69 = 1,
    aucune partie en cours. */
 function seedSave() {
@@ -1185,7 +1221,7 @@ function seedSave() {
     annotHistory: {},
     annotTimes: {},
     deletedIds: {},
-    updatedAt: new Date().toISOString()
+    updatedAt: nowCorrectedISO()
   };
 }
 /* Trait d'annotation sain, ou null : sert à valider les traits de la
@@ -1257,7 +1293,9 @@ function normalizeSave(s) {
     });
   }
   /* Historique annuler/refaire des annotations, sauvegardé avec la
-     partie : il survit aux reloads et à la synchro Drive, sans limite,
+     partie : il survit aux reloads et à la synchro Drive, plafonné
+     (UNDO_CAP entrées annuler, REDO_CAP entrées refaire, les plus
+     récentes gardées : la pile refaire recopie les traits entiers),
      tant que la partie n'est pas effacée. Forme stockée, par clé
      « fiche du haut|fiche du bas » : undo = [{ t, i }] où i est la
      position du trait dans les annotations de sa fiche (le trait lui-
@@ -1280,6 +1318,11 @@ function normalizeSave(s) {
           if (e && (e.t === "A" || e.t === "B") && st) redo.push({ t: e.t, s: st });
         });
       }
+      /* Plafonds appliqués aussi à la relecture : une vieille
+         sauvegarde sans plafond est tronquée ici, une fois, au
+         lieu de continuer à gonfler. */
+      if (undo.length > UNDO_CAP) undo = undo.slice(undo.length - UNDO_CAP);
+      if (redo.length > REDO_CAP) redo = redo.slice(redo.length - REDO_CAP);
       if (undo.length || redo.length) out.annotHistory[k] = { undo: undo, redo: redo };
     });
   }
@@ -1316,7 +1359,27 @@ var save = loadSave();
 /* Heure de la dernière écriture locale confirmée : affichée à côté
    du nuage quand Drive n'a pas encore confirmé la sienne. */
 var lastLocalSaveAt = 0;
+/* Fiches protégées pendant un geste d'écriture en cours dans le
+   visionneur (trait commencé ou traits pas encore écrits) : leur
+   copie locale fait foi le temps du geste. C'est exactement la
+   protection que syncNow appliquait à sa fusion ; elle est
+   partagée par toutes les fusions (Drive, autre onglet, réécriture
+   locale) pour qu'elles tranchent toutes de la même façon. */
+function currentGestureProtect() {
+  var protect = null;
+  if (typeof V !== "undefined" && V && V.topKey && (V.dirty || V.current)) {
+    protect = {};
+    protect[V.topKey] = true;
+    if (V.botKey) protect[V.botKey] = true;
+  }
+  return protect;
+}
 function persist() {
+  /* Tant que l'hydratation (ou le chargement hérité) n'est pas
+     finie, la copie en mémoire est incomplète : rien n'est écrit
+     ni poussé, pour ne jamais écraser la sauvegarde réelle avec
+     un état partiel du démarrage. */
+  if (!saveReady) return;
   /* L'heure globale de la sauvegarde suit les ACTIONS qu'elle
      contient (latestActionAt), jamais l'heure de l'écriture :
      réécrire ou resynchroniser un vieux contenu ne le rajeunit
@@ -1325,14 +1388,672 @@ function persist() {
      en se resauvegardant après elle. */
   var act = latestActionAt(save);
   if (act > (save.updatedAt || "")) save.updatedAt = act;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); lastLocalSaveAt = Date.now(); } catch (e) {}
+  /* Le mode d'écriture se décide sur le drapeau synchrone « .idb »,
+     relu à CHAQUE persist : posé par la migration (avant même
+     l'écriture de la sauvegarde légère), il fait écrire léger +
+     IndexedDB ; absent, l'ancien comportement (sauvegarde complète
+     en localStorage) continue. C'est lui qui couvre le cas de deux
+     onglets dont l'un migre pendant que l'autre écrit. */
+  var migrated = isMigratedMode();
+  /* Read-modify-write : si un autre onglet a écrit la sauvegarde
+     locale depuis notre dernière lecture, on fusionne sa copie
+     AVANT d'écrire, au lieu de l'écraser avec la nôtre. Filet de
+     sécurité en plus de l'écouteur « storage » ci-dessous : une
+     course reste possible entre l'événement et cette écriture.
+     La fusion tranche action par action, jamais copie contre
+     copie, donc aucune partie ni aucun trait ne se perd ; la
+     copie en mémoire passe en premier pour que la protection du
+     geste en cours (currentGestureProtect) vise bien SES fiches,
+     comme dans les fusions de syncNow et de l'écouteur. En mode
+     migré, la copie sur disque est LÉGÈRE (sans annotations) : la
+     comparaison porte sur les formes légères des deux côtés, et
+     les fiches que la fusion désigne sans pouvoir les lire (elles
+     vivent en IndexedDB, partagé entre onglets) sont rechargées
+     depuis IndexedDB par fillMissingAnnotsFromIdb. */
+  try {
+    var diskRaw = localStorage.getItem(SAVE_KEY);
+    var myJson = migrated ? JSON.stringify(lightSaveOf(save)) : JSON.stringify(save);
+    if (diskRaw && diskRaw !== myJson) {
+      var diskParsed = JSON.parse(diskRaw);
+      if (diskParsed && diskParsed.version === 1) {
+        var diskSave = normalizeSave(diskParsed);
+        var diskJson = migrated ? JSON.stringify(lightSaveOf(diskSave)) : JSON.stringify(diskSave);
+        if (diskJson !== myJson) {
+          save = mergeSaves(save, diskSave, currentGestureProtect());
+          if (migrated) fillMissingAnnotsFromIdb(save, diskSave.annotTimes);
+        }
+      }
+    }
+  } catch (e) {}
+  /* Copie de secours IndexedDB (mode migré) : le JSON COMPLET de
+     la sauvegarde telle qu'avant cette écriture, capturé après la
+     fusion ci-dessus ; si l'écriture locale réussit, il fait
+     tourner la rotation backup/backupPrev (rotateIdbBackup). */
+  var preWriteFullJson = null;
+  if (migrated) { try { preWriteFullJson = JSON.stringify(save); } catch (e) { preWriteFullJson = null; } }
+  var wroteLocal = writeLocalSave();
+  if (migrated) persistDirtyAnnotsToIdb();
+  if (migrated && wroteLocal && preWriteFullJson) rotateIdbBackup(preWriteFullJson);
   scheduleDrivePush();
   renderSaveStatus();
+  renderLocalSaveStatus();
 }
+/* Multi-onglets : quand un AUTRE onglet écrit la sauvegarde locale,
+   on fusionne sa copie avec la nôtre au lieu de continuer sur une
+   copie périmée qui écraserait la sienne à la prochaine écriture.
+   Jamais de remplacement brut, toujours mergeSaves ; jamais de
+   persist() depuis ce handler (applyMergedSave écrit directement,
+   comme le bloc de fusion de syncNow), et un contenu identique à
+   celui déjà en mémoire est ignoré : pas de boucle entre onglets. */
+window.addEventListener("storage", function (e) {
+  if (!saveReady) return;
+  if (!e || e.key !== SAVE_KEY || !e.newValue) return;
+  if (e.newValue === JSON.stringify(save)) return;
+  var other = null;
+  try { other = JSON.parse(e.newValue); } catch (err) { return; }
+  if (!other || other.version !== 1) return;
+  var otherSave = normalizeSave(other);
+  applyMergedSave(mergeSaves(save, otherSave, currentGestureProtect()), otherSave.annotTimes);
+});
 function loadCfg() {
   try { return JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (e) { return {}; }
 }
 function storeCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {} }
+
+/* ---------------- Quota localStorage et annotations en IndexedDB ----------------
+   Safari plafonne le localStorage à environ 5 Mo : les annotations
+   (chaque trait = un tableau de points, et la pile « refaire » les
+   recopie en entier) finissaient par dépasser le quota, et
+   l'écriture échouait EN SILENCE (catch vide) : la copie locale se
+   figeait à la dernière écriture réussie. Correctif en trois
+   temps : (1) l'erreur de quota est détectée et signalée dans les
+   Réglages, jamais avalée ; (2) les annotations et leur historique
+   migrent vers une base IndexedDB séparée (des centaines de Mo),
+   le localStorage ne garde qu'une sauvegarde légère ; (3) la
+   migration ne bascule qu'après relecture et comparaison à 100 %,
+   et une copie de secours complète pré-migration reste en
+   IndexedDB. La copie Drive, construite depuis la mémoire, ne
+   change ni de format ni de contenu. */
+/* saveReady : faux jusqu'à la fin de l'hydratation (mode migré) ou
+   du chargement hérité ; tant qu'il est faux, persist() et
+   syncNow() n'écrivent ni ne poussent rien. */
+var saveReady = false;
+var saveMigrated = false;        /* mode migré actif dans cet onglet */
+var saveHydrationFailed = false; /* migré mais IndexedDB illisible au chargement */
+var saveMigrationError = false;  /* migration abandonnée, ancien comportement gardé */
+var saveIdbAvailable = true;     /* IndexedDB utilisable sur cet appareil */
+var localQuotaError = false;     /* quota localStorage atteint (drapeau mémoire) */
+var localSaveError = false;      /* autre échec d'écriture locale */
+var localSizeLight = -1;         /* tailles mesurées (Réglages, migration) */
+var localSizeAnnot = -1;
+var idbAnnotKeys = {};           /* fiches présentes dans le store annotations */
+var idbHistKeys = {};            /* clés présentes dans le store annotHistory */
+var idbAnnotKeyCount = 0;        /* nombre de fiches annotées rangées en IndexedDB */
+var dirtyAnnotKeys = {};         /* fiches à (ré)écrire en IndexedDB au prochain persist */
+var dirtyHistKeys = {};          /* clés d'historique à (ré)écrire en IndexedDB */
+function isQuotaError(e) {
+  if (!e) return false;
+  return e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22;
+}
+/* Une écriture locale qui échoue n'est plus jamais avalée : quota
+   et autre erreur posent des drapeaux DISTINCTS, le quota part
+   aussi en IndexedDB (meta/« quota », en best-effort : jamais dans
+   la config, dont l'écriture échoue aussi quand le quota est
+   atteint), et la ligne d'état des Réglages se met à jour.
+   L'app ne plante jamais pour ça : la synchro Drive continue
+   depuis la mémoire, c'est la bouée de sauvetage. */
+function noteLocalWriteError(e) {
+  if (isQuotaError(e)) {
+    localQuotaError = true;
+    saveDbSetMeta("quota", { at: new Date().toISOString() }).catch(function () {});
+  } else {
+    localSaveError = true;
+  }
+  renderLocalSaveStatus();
+}
+/* Forme légère de la sauvegarde : tout sauf les annotations et
+   leur historique, qui vivent en IndexedDB. annotTimes RESTE dans
+   la légère : c'est lui qui permet à mergeSaves de trancher fiche
+   par fiche. Aucun champ nouveau : normalizeSave garderait la
+   même forme (le marqueur de migration vit en meta/« state » et
+   dans cfg.saveMigrated, jamais dans la sauvegarde). */
+function lightSaveOf(sv) {
+  return {
+    version: 1,
+    sessions: sv.sessions || [],
+    playCounts: sv.playCounts || {},
+    annotations: {},
+    annotHistory: {},
+    annotTimes: sv.annotTimes || {},
+    deletedIds: sv.deletedIds || {},
+    updatedAt: sv.updatedAt || ""
+  };
+}
+/* Mode migré ? Le drapeau mémoire d'abord, sinon le drapeau
+   synchrone localStorage (relu à chaque appel : c'est lui qui
+   couvre l'onglet voisin en train d'écrire pendant que celui-ci
+   migre), sinon la config. */
+function isMigratedMode() {
+  if (saveMigrated) return true;
+  try { if (localStorage.getItem(SAVE_IDB_FLAG_KEY) === "1") return true; } catch (e) {}
+  try { if (loadCfg().saveMigrated) return true; } catch (e) {}
+  return false;
+}
+/* Écriture de la sauvegarde en localStorage, unique point de
+   passage (persist et applyMergedSave) : légère en mode migré,
+   complète sinon. En mode migré, la légère PRÉCÉDENTE est d'abord
+   copiée sous « .bak » (clé de secours secondaire : toujours la
+   légère seulement, jamais la complète, qui doublerait
+   l'occupation et atteindrait le quota deux fois plus vite). Un
+   échec est signalé (quota ou autre), jamais avalé. */
+function writeLocalSave() {
+  var migrated = isMigratedMode();
+  var payload = migrated ? JSON.stringify(lightSaveOf(save)) : JSON.stringify(save);
+  try {
+    if (migrated) {
+      var cur = null;
+      try { cur = localStorage.getItem(SAVE_KEY); } catch (e0) {}
+      if (cur) { try { localStorage.setItem(SAVE_BAK_KEY, cur); } catch (e1) {} }
+    }
+    localStorage.setItem(SAVE_KEY, payload);
+    lastLocalSaveAt = Date.now();
+    localSizeLight = payload.length;
+    return true;
+  } catch (e) {
+    noteLocalWriteError(e);
+    return false;
+  }
+}
+/* ---------------- Base IndexedDB de la sauvegarde ----------------
+   Base SÉPARÉE de celle des fiches (jamais touchée) : stores
+   « annotations » (clé = numéro de fiche), « annotHistory »
+   (clé = « haut|bas ») et « meta » (clés « state », « backup »,
+   « backupPrev », « quota »). Même motif que ficheDbOpen()/idbTx() ;
+   si IndexedDB est indisponible, tout rejette proprement et
+   l'app reste sur l'ancien comportement, sans planter. */
+function saveDbOpen() {
+  return new Promise(function (resolve, reject) {
+    if (!window.indexedDB) { reject(new Error("indexeddb")); return; }
+    var req = indexedDB.open(SAVE_DB_NAME, 1);
+    req.onupgradeneeded = function () {
+      var db = req.result;
+      if (!db.objectStoreNames.contains("annotations")) db.createObjectStore("annotations");
+      if (!db.objectStoreNames.contains("annotHistory")) db.createObjectStore("annotHistory");
+      if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+    };
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { reject(req.error || new Error("indexeddb")); };
+  });
+}
+function saveDbSetMeta(key, value) {
+  return saveDbOpen().then(function (db) {
+    return idbTx(db, ["meta"], "readwrite", function (tx) {
+      tx.objectStore("meta").put(value, key);
+    }).then(function () { try { db.close(); } catch (e) {} });
+  });
+}
+/* Rotation de la copie de secours IndexedDB après chaque persist
+   réussi en mode migré (la rotation n'existait qu'à la migration) :
+   l'ancien meta/« backup » recule en meta/« backupPrev », et le
+   JSON COMPLET de la sauvegarde telle qu'avant l'écriture devient
+   le nouveau meta/« backup ». Lecture et écritures dans la même
+   transaction ; best-effort : un échec ne bloque jamais le persist
+   en cours et laisse les copies précédentes en place. */
+function rotateIdbBackup(fullJson) {
+  if (!window.indexedDB) return;
+  saveDbOpen().then(function (db) {
+    var prevReq = null;
+    return idbTx(db, ["meta"], "readwrite", function (tx) {
+      var ms = tx.objectStore("meta");
+      prevReq = ms.get("backup");
+      prevReq.onsuccess = function () {
+        if (prevReq.result != null) ms.put(prevReq.result, "backupPrev");
+        ms.put(fullJson, "backup");
+      };
+    }).then(function () { try { db.close(); } catch (e) {} });
+  }).catch(function () {});
+}
+/* Lecture complète des trois stores d'un coup (curseurs, comme
+   loadCachedFiches) : sert à l'hydratation et à la vérification
+   de la migration. */
+function saveDbReadAll(db) {
+  var out = { annotations: {}, annotHistory: {}, backup: null, backupPrev: null, state: null, quota: null };
+  var reqs = {};
+  return idbTx(db, ["annotations", "annotHistory", "meta"], "readonly", function (tx) {
+    var ac = tx.objectStore("annotations").openCursor();
+    ac.onsuccess = function () { var c = ac.result; if (c) { out.annotations[String(c.key)] = c.value; c.continue(); } };
+    var hc = tx.objectStore("annotHistory").openCursor();
+    hc.onsuccess = function () { var c = hc.result; if (c) { out.annotHistory[String(c.key)] = c.value; c.continue(); } };
+    var ms = tx.objectStore("meta");
+    reqs.backup = ms.get("backup");
+    reqs.backupPrev = ms.get("backupPrev");
+    reqs.state = ms.get("state");
+    reqs.quota = ms.get("quota");
+  }).then(function () {
+    out.backup = reqs.backup && reqs.backup.result != null ? reqs.backup.result : null;
+    out.backupPrev = reqs.backupPrev && reqs.backupPrev.result != null ? reqs.backupPrev.result : null;
+    out.state = reqs.state && reqs.state.result != null ? reqs.state.result : null;
+    out.quota = reqs.quota && reqs.quota.result != null ? reqs.quota.result : null;
+    return out;
+  });
+}
+/* Écrit en IndexedDB les seules fiches et clés d'historique
+   marquées sales depuis le dernier persist (flushAnnotations
+   connaît V.topKey/V.botKey et V.histKey : jamais tout le store à
+   chaque trait). Une clé absente de la mémoire = suppression dans
+   le store. Les drapeaux ne tombent qu'après écriture confirmée
+   et seulement si la mémoire n'a pas encore changé entre-temps ;
+   un échec les garde pour le prochain persist. */
+function persistDirtyAnnotsToIdb() {
+  var aKeys = Object.keys(dirtyAnnotKeys), hKeys = Object.keys(dirtyHistKeys);
+  if (!aKeys.length && !hKeys.length) return Promise.resolve();
+  if (!window.indexedDB) return Promise.resolve();
+  var aSnap = {}, hSnap = {};
+  aKeys.forEach(function (k) {
+    var v = save.annotations ? save.annotations[k] : undefined;
+    aSnap[k] = v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  });
+  hKeys.forEach(function (k) {
+    var v = save.annotHistory ? save.annotHistory[k] : undefined;
+    hSnap[k] = v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  });
+  return saveDbOpen().then(function (db) {
+    var stores = [];
+    if (aKeys.length) stores.push("annotations");
+    if (hKeys.length) stores.push("annotHistory");
+    return idbTx(db, stores, "readwrite", function (tx) {
+      if (aKeys.length) {
+        var as = tx.objectStore("annotations");
+        aKeys.forEach(function (k) { if (aSnap[k] === undefined) as.delete(k); else as.put(aSnap[k], k); });
+      }
+      if (hKeys.length) {
+        var hs = tx.objectStore("annotHistory");
+        hKeys.forEach(function (k) { if (hSnap[k] === undefined) hs.delete(k); else hs.put(hSnap[k], k); });
+      }
+    }).then(function () { try { db.close(); } catch (e) {} });
+  }).then(function () {
+    aKeys.forEach(function (k) {
+      var cur = save.annotations ? save.annotations[k] : undefined;
+      if (JSON.stringify(cur) === JSON.stringify(aSnap[k])) {
+        delete dirtyAnnotKeys[k];
+        if (aSnap[k] === undefined) delete idbAnnotKeys[k]; else idbAnnotKeys[k] = true;
+      }
+    });
+    hKeys.forEach(function (k) {
+      var cur = save.annotHistory ? save.annotHistory[k] : undefined;
+      if (JSON.stringify(cur) === JSON.stringify(hSnap[k])) {
+        delete dirtyHistKeys[k];
+        if (hSnap[k] === undefined) delete idbHistKeys[k]; else idbHistKeys[k] = true;
+      }
+    });
+    idbAnnotKeyCount = Object.keys(idbAnnotKeys).length;
+  }).catch(function () {});
+}
+/* Après une fusion avec une copie LÉGÈRE (autre onglet, disque
+   relu par persist), certaines fiches désignées par la fusion
+   n'ont pas leurs traits en mémoire : ils sont en IndexedDB,
+   partagé entre les onglets. On les recharge là, sans écraser un
+   trait plus récent déjà en mémoire, et la fiche ouverte adopte
+   le résultat si elle est concernée. extraTimes : les annotTimes
+   de la copie légère, pour restaurer l'heure des fiches que la
+   fusion ne pouvait pas connaître. */
+function fillMissingAnnotsFromIdb(sv, extraTimes) {
+  if (!isMigratedMode()) return;
+  var missA = [], missH = [];
+  Object.keys(idbAnnotKeys).forEach(function (k) {
+    if (sv.annotations && sv.annotations[k] === undefined) missA.push(k);
+  });
+  if (extraTimes) Object.keys(extraTimes).forEach(function (k) {
+    if (sv.annotations && sv.annotations[k] === undefined && missA.indexOf(k) < 0) missA.push(k);
+  });
+  Object.keys(idbHistKeys).forEach(function (k) {
+    if (sv.annotHistory && sv.annotHistory[k] === undefined) missH.push(k);
+  });
+  if (!missA.length && !missH.length) return;
+  saveDbOpen().then(function (db) {
+    var aReqs = {}, hReqs = {};
+    var stores = [];
+    if (missA.length) stores.push("annotations");
+    if (missH.length) stores.push("annotHistory");
+    return idbTx(db, stores, "readonly", function (tx) {
+      if (missA.length) { var as = tx.objectStore("annotations"); missA.forEach(function (k) { aReqs[k] = as.get(k); }); }
+      if (missH.length) { var hs = tx.objectStore("annotHistory"); missH.forEach(function (k) { hReqs[k] = hs.get(k); }); }
+    }).then(function () {
+      try { db.close(); } catch (e) {}
+      var changed = false;
+      missA.forEach(function (k) {
+        var v = aReqs[k] ? aReqs[k].result : undefined;
+        if (v !== undefined && sv.annotations[k] === undefined) {
+          sv.annotations[k] = v;
+          idbAnnotKeys[k] = true;
+          changed = true;
+          var t = extraTimes && extraTimes[k] ? extraTimes[k] : "";
+          if (t && !(sv.annotTimes && sv.annotTimes[k] && sv.annotTimes[k] >= t)) {
+            if (!sv.annotTimes) sv.annotTimes = {};
+            sv.annotTimes[k] = t;
+          }
+        }
+      });
+      missH.forEach(function (k) {
+        var v = hReqs[k] ? hReqs[k].result : undefined;
+        if (v !== undefined && sv.annotHistory[k] === undefined) {
+          sv.annotHistory[k] = v;
+          idbHistKeys[k] = true;
+          changed = true;
+        }
+      });
+      idbAnnotKeyCount = Object.keys(idbAnnotKeys).length;
+      if (changed && sv === save) adoptSaveAnnotationsInViewer();
+    });
+  }).catch(function () {});
+}
+/* Vérification de la migration, seuil 100 % : chaque fiche relue
+   doit être STRICTEMENT identique à l'originale (nombre de traits,
+   nombre de points par trait, JSON complet), chaque clé
+   d'historique doit avoir les mêmes longueurs annuler/refaire et
+   des traits « refaire » sains (sanitizeStroke), et les compteurs
+   globaux (identifiants des parties, playCounts, deletedIds,
+   annotTimes) doivent correspondre à la copie complète gardée en
+   meta/« backup ». Le moindre écart arrête tout. */
+function verifyMigrationInIdb(db) {
+  return saveDbReadAll(db).then(function (data) {
+    var k, i, j;
+    var aKeys = Object.keys(save.annotations || {});
+    if (Object.keys(data.annotations).length !== aKeys.length) return false;
+    for (var ai = 0; ai < aKeys.length; ai++) {
+      k = aKeys[ai];
+      var orig = save.annotations[k], read = data.annotations[k];
+      if (!Array.isArray(read) || read.length !== orig.length) return false;
+      for (i = 0; i < orig.length; i++) {
+        if (!read[i] || !Array.isArray(read[i].points) || !orig[i] || !Array.isArray(orig[i].points)) return false;
+        if (read[i].points.length !== orig[i].points.length) return false;
+      }
+      if (JSON.stringify(read) !== JSON.stringify(orig)) return false;
+    }
+    var hKeys = Object.keys(save.annotHistory || {});
+    if (Object.keys(data.annotHistory).length !== hKeys.length) return false;
+    for (var hi = 0; hi < hKeys.length; hi++) {
+      k = hKeys[hi];
+      var oh = save.annotHistory[k], rh = data.annotHistory[k];
+      if (!rh || !Array.isArray(rh.undo) || !Array.isArray(rh.redo)) return false;
+      if (rh.undo.length !== oh.undo.length || rh.redo.length !== oh.redo.length) return false;
+      for (j = 0; j < rh.redo.length; j++) {
+        if (!sanitizeStroke(rh.redo[j] && rh.redo[j].s)) return false;
+      }
+    }
+    if (typeof data.backup !== "string") return false;
+    var bp = null;
+    try { bp = JSON.parse(data.backup); } catch (e) { return false; }
+    if (!bp || bp.version !== 1) return false;
+    /* Comparaison à forme égale : le « backup » est le JSON brut
+       d'avant migration, la mémoire est déjà normalisée ; on
+       normalise le brut aussi pour que des clés parasites que
+       normalizeSave écarte ne fassent pas échouer à tort une
+       copie par ailleurs identique. */
+    bp = normalizeSave(bp);
+    var bIds = (bp.sessions || []).map(function (s) { return String(s && s.id); }).sort().join(",");
+    var sIds = (save.sessions || []).map(function (s) { return String(s && s.id); }).sort().join(",");
+    if (bIds !== sIds) return false;
+    if (JSON.stringify(bp.playCounts || {}) !== JSON.stringify(save.playCounts || {})) return false;
+    if (JSON.stringify(bp.deletedIds || {}) !== JSON.stringify(save.deletedIds || {})) return false;
+    if (JSON.stringify(bp.annotTimes || {}) !== JSON.stringify(save.annotTimes || {})) return false;
+    return true;
+  }).catch(function () { return false; });
+}
+/* Migration des annotations vers IndexedDB, en étapes qui ne
+   détruisent RIEN avant vérification complète :
+   1. écriture de toutes les annotations et de tout l'historique
+      dans leurs stores, plus le JSON COMPLET de l'ancienne
+      sauvegarde en meta/« backup » (l'ancien « backup » recule en
+      « backupPrev » : rotation des 2 dernières versions) ;
+   2. vérification à 100 % (verifyMigrationInIdb) ;
+   3. bascule seulement si tout est identique : drapeau synchrone
+      « .idb » posé AVANT l'écriture de la sauvegarde légère,
+      meta/« state » marqué migré, cfg.saveMigrated posé.
+   À chaque transaction, meta/« state » est relu : si un autre
+   onglet a déjà migré, on adopte son résultat (hydratation) au
+   lieu de réécrire. Tout échec abandonne proprement : drapeau
+   visible en Réglages, ancien comportement conservé, « backup »
+   gardé pour diagnostic. Retourne "migrated", "adopted" ou
+   "failed". */
+function migrateAnnotationsToIdb() {
+  var db = null;
+  var fullJson = null;
+  try { fullJson = localStorage.getItem(SAVE_KEY); } catch (e) {}
+  if (!fullJson) fullJson = JSON.stringify(save);
+  return saveDbOpen().then(function (d) {
+    db = d;
+    return saveDbReadAll(db);
+  }).then(function (data0) {
+    if (data0.quota) localQuotaError = true;
+    if (data0.state && data0.state.migrated) { try { db.close(); } catch (e) {} return "adopted"; }
+    var annotKeys = Object.keys(save.annotations || {});
+    var histKeys = Object.keys(save.annotHistory || {});
+    return idbTx(db, ["annotations", "annotHistory", "meta"], "readwrite", function (tx) {
+      var as = tx.objectStore("annotations");
+      annotKeys.forEach(function (k) { as.put(JSON.parse(JSON.stringify(save.annotations[k])), k); });
+      var hs = tx.objectStore("annotHistory");
+      histKeys.forEach(function (k) { hs.put(JSON.parse(JSON.stringify(save.annotHistory[k])), k); });
+      var ms = tx.objectStore("meta");
+      if (data0.backup != null) ms.put(data0.backup, "backupPrev");
+      ms.put(fullJson, "backup");
+    }).then(function () {
+      return saveDbReadAll(db);
+    }).then(function (data1) {
+      if (data1.state && data1.state.migrated) { try { db.close(); } catch (e) {} return "adopted"; }
+      return verifyMigrationInIdb(db).then(function (ok) {
+        if (!ok) {
+          saveMigrationError = true;
+          try { db.close(); } catch (e) {}
+          return "failed";
+        }
+        var counts = {
+          annotations: annotKeys.length, strokes: 0,
+          annotHistory: histKeys.length,
+          sessions: (save.sessions || []).length,
+          playCounts: Object.keys(save.playCounts || {}).length,
+          deletedIds: Object.keys(save.deletedIds || {}).length,
+          annotTimes: Object.keys(save.annotTimes || {}).length
+        };
+        annotKeys.forEach(function (k) { counts.strokes += (save.annotations[k] || []).length; });
+        /* Bascule : le drapeau synchrone d'abord (un autre onglet
+           qui écrit à cet instant passe tout de suite en mode
+           léger + IndexedDB), puis l'état en meta, puis la
+           sauvegarde légère. Écriture directe, SANS rotation
+           « .bak » : la copie précédente est la sauvegarde
+           COMPLÈTE, qui ne doit jamais entrer dans « .bak ». */
+        try { localStorage.setItem(SAVE_IDB_FLAG_KEY, "1"); } catch (e) {}
+        return idbTx(db, ["meta"], "readwrite", function (tx) {
+          tx.objectStore("meta").put({ migrated: true, migratedAt: new Date().toISOString(), counts: counts }, "state");
+        }).then(function () {
+          try { db.close(); } catch (e) {}
+          try {
+            localStorage.setItem(SAVE_KEY, JSON.stringify(lightSaveOf(save)));
+            lastLocalSaveAt = Date.now();
+          } catch (e) { noteLocalWriteError(e); }
+          var cfg = loadCfg();
+          cfg.saveMigrated = true;
+          storeCfg(cfg);
+          saveMigrated = true;
+          annotKeys.forEach(function (k) { idbAnnotKeys[k] = true; });
+          histKeys.forEach(function (k) { idbHistKeys[k] = true; });
+          idbAnnotKeyCount = annotKeys.length;
+          return "migrated";
+        });
+      });
+    });
+  }).catch(function () {
+    saveMigrationError = true;
+    if (db) { try { db.close(); } catch (e) {} }
+    return "failed";
+  });
+}
+/* Tampon « .last-annot » : à la fermeture, la fiche ouverte est
+   écrite SYNCHRONEMENT en localStorage (une seule fiche, jamais
+   toute la sauvegarde), au cas où l'écriture IndexedDB du dernier
+   persist n'aurait pas abouti avant la mort de la page. À
+   l'hydratation, si IndexedDB n'a pas la fiche ou si l'heure du
+   tampon est plus récente, son contenu est adopté puis rangé en
+   IndexedDB, et le tampon est effacé. */
+function adoptLastAnnotBuffer() {
+  var raw = null;
+  try { raw = localStorage.getItem(SAVE_LAST_ANNOT_KEY); } catch (e) {}
+  if (!raw) return;
+  var buf = null;
+  try { buf = JSON.parse(raw); } catch (e) {}
+  var adopted = false;
+  function adoptOne(key, strokes, t) {
+    if (!key || !Array.isArray(strokes)) return;
+    var cur = save.annotations ? save.annotations[key] : undefined;
+    if (cur === undefined || (t || "") >= ((save.annotTimes && save.annotTimes[key]) || "")) {
+      if (!save.annotations) save.annotations = {};
+      save.annotations[key] = strokes;
+      if ((t || "") > ((save.annotTimes && save.annotTimes[key]) || "")) {
+        if (!save.annotTimes) save.annotTimes = {};
+        save.annotTimes[key] = t;
+      }
+      dirtyAnnotKeys[key] = true;
+      adopted = true;
+    }
+  }
+  if (buf) {
+    adoptOne(buf.key, buf.strokes, buf.annotTime);
+    if (buf.botKey) adoptOne(buf.botKey, buf.botStrokes, buf.botAnnotTime || buf.annotTime);
+  }
+  if (adopted) {
+    persistDirtyAnnotsToIdb().then(function () {
+      try { localStorage.removeItem(SAVE_LAST_ANNOT_KEY); } catch (e) {}
+    });
+  } else {
+    try { localStorage.removeItem(SAVE_LAST_ANNOT_KEY); } catch (e) {}
+  }
+}
+/* Hydratation en mode migré : la sauvegarde légère est relue
+   fraîche depuis le localStorage (un autre onglet a pu écrire
+   pendant le démarrage), puis les annotations et l'historique
+   sont rechargés depuis IndexedDB, AVANT startApp. Le tampon de
+   fermeture est appliqué ensuite. Si IndexedDB est illisible, on
+   reste prêt quand même (la légère fait foi, Drive
+   resynchronisera), mais saveHydrationFailed bloque tout envoi
+   Drive d'une sauvegarde aux annotations vides. */
+function hydrateMigratedSave() {
+  save = loadSave();
+  return saveDbOpen().then(function (db) {
+    return saveDbReadAll(db).then(function (data) {
+      try { db.close(); } catch (e) {}
+      if (data.quota) localQuotaError = true;
+      save.annotations = data.annotations;
+      save.annotHistory = data.annotHistory;
+      idbAnnotKeys = {};
+      Object.keys(data.annotations).forEach(function (k) { idbAnnotKeys[k] = true; });
+      idbHistKeys = {};
+      Object.keys(data.annotHistory).forEach(function (k) { idbHistKeys[k] = true; });
+      idbAnnotKeyCount = Object.keys(data.annotations).length;
+      saveMigrated = true;
+      try { localStorage.setItem(SAVE_IDB_FLAG_KEY, "1"); } catch (e) {}
+      adoptLastAnnotBuffer();
+      saveReady = true;
+    });
+  }).catch(function () {
+    saveMigrated = true;
+    saveHydrationFailed = true;
+    saveReady = true;
+  });
+}
+/* Préparation du stockage au démarrage, insérée dans la chaîne
+   gateInit AVANT startApp, tout premier persist et tout syncNow :
+   déjà migré (drapeau synchrone ou config) = hydratation ; sinon
+   migration complète vérifiée. IndexedDB indisponible ou en
+   échec : dégradation gracieuse vers l'ancien localStorage plein,
+   visible en Réglages, jamais de plantage. Ne rejette jamais. */
+function prepareSaveStorage() {
+  var flagged = false;
+  try { flagged = localStorage.getItem(SAVE_IDB_FLAG_KEY) === "1"; } catch (e) {}
+  if (!flagged) { try { flagged = !!loadCfg().saveMigrated; } catch (e) {} }
+  var done = function () { measureLocalSizes(); renderLocalSaveStatus(); };
+  if (!window.indexedDB) {
+    saveIdbAvailable = false;
+    saveReady = true;
+    done();
+    return Promise.resolve();
+  }
+  if (flagged) return hydrateMigratedSave().then(done, done);
+  return migrateAnnotationsToIdb().then(function (res) {
+    if (res === "adopted") return hydrateMigratedSave();
+    saveReady = true;
+    return null;
+  }).then(done, function () {
+    saveReady = true;
+    done();
+  });
+}
+/* ---------------- Ligne d'état du stockage local (Réglages) ----------------
+   Une seule ligne, dans la modale Réglages seulement (sous l'état
+   de synchro et l'avertissement d'horloge), jamais dans la barre
+   du haut : taille de la sauvegarde légère, taille des annotations
+   en IndexedDB, état. Les tailles ne sont MESURÉES qu'à
+   l'ouverture des Réglages et après la migration, jamais à chaque
+   trait ; renderLocalSaveStatus ne fait que réafficher les
+   dernières valeurs connues et les drapeaux d'erreur. */
+function fmtSize(n) {
+  if (n == null || n < 0) return "—";
+  if (n < 1024) return n + " o";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace(".", ",") + " Ko";
+  return (n / (1024 * 1024)).toFixed(1).replace(".", ",") + " Mo";
+}
+function measureLocalSizes() {
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    localSizeLight = raw ? raw.length : JSON.stringify(isMigratedMode() ? lightSaveOf(save) : save).length;
+  } catch (e) {}
+  try {
+    localSizeAnnot = JSON.stringify(save.annotations || {}).length + JSON.stringify(save.annotHistory || {}).length;
+  } catch (e) {}
+}
+function renderLocalSaveStatus() {
+  var st = el("local-save-status");
+  if (!st) return;
+  if (localQuotaError) {
+    st.textContent = "Quota localStorage atteint — tes parties sont gardées sur cet appareil et sur Drive, mais la copie locale ne se met plus à jour.";
+    return;
+  }
+  if (saveMigrationError) {
+    st.textContent = "Migration du stockage local incomplète : la sauvegarde classique est conservée.";
+    return;
+  }
+  if (!saveIdbAvailable) {
+    st.textContent = "Stockage local étendu indisponible : sauvegarde classique.";
+    return;
+  }
+  if (localSaveError) {
+    st.textContent = "Sauvegarde locale : écriture en échec.";
+    return;
+  }
+  st.textContent = "Sauvegarde locale : " + fmtSize(localSizeLight) + " · annotations : " + fmtSize(localSizeAnnot) + " · OK";
+}
+/* Filet de fermeture : écrit SYNCHRONEMENT la seule fiche ouverte
+   dans le tampon « .last-annot ». Les écouteurs sont enregistrés
+   APRÈS ceux de flushAnnotations (voir plus bas, à côté d'eux),
+   pour que l'heure du tampon soit celle du dernier flush. Pour un
+   mix, la fiche du bas voyage en champs optionnels à côté de la
+   fiche du haut, dans le même tampon. */
+function writeLastAnnotBuffer() {
+  if (!saveReady || !isMigratedMode()) return;
+  if (typeof V === "undefined" || !V || !V.topKey) return;
+  try {
+    var buf = {
+      key: V.topKey,
+      strokes: V.strokesA,
+      annotTime: (save.annotTimes && save.annotTimes[V.topKey]) || nowCorrectedISO()
+    };
+    if (V.isMix && V.botKey) {
+      buf.botKey = V.botKey;
+      buf.botStrokes = V.strokesB;
+      buf.botAnnotTime = (save.annotTimes && save.annotTimes[V.botKey]) || buf.annotTime;
+    }
+    localStorage.setItem(SAVE_LAST_ANNOT_KEY, JSON.stringify(buf));
+  } catch (e) {}
+}
 
 /* ---------------- Parties (sessions) ---------------- */
 function sessionsSorted() {
@@ -1353,7 +2074,7 @@ function startSession(title, kind, heroKey, dungeonKey) {
     var s = save.sessions[i];
     if (s.kind === kind && s.heroKey === heroKey && (s.dungeonKey || null) === dk) return s;
   }
-  var now = new Date().toISOString();
+  var now = nowCorrectedISO();
   var created = {
     id: uid(), title: title, kind: kind, heroKey: heroKey, dungeonKey: dk,
     state: defaultGameState(kind === "mix" ? dk : heroKey), createdAt: now, updatedAt: now
@@ -1368,19 +2089,20 @@ function deleteSession(id) {
   var sess = getSession(id);
   save.sessions = save.sessions.filter(function (s) { return s.id !== id; });
   if (!save.deletedIds) save.deletedIds = {};
-  save.deletedIds[id] = new Date().toISOString();
+  save.deletedIds[id] = nowCorrectedISO();
   /* L'historique annuler/refaire fait partie de la partie : il ne
      disparaît que quand la partie elle-même est effacée. */
   if (sess) {
     var hk = annotHistoryKey(sess.heroKey, sess.kind === "mix" ? sess.dungeonKey : null);
     if (save.annotHistory) delete save.annotHistory[hk];
     delete annotHistory[hk];
+    dirtyHistKeys[hk] = true;
   }
   if (S.activeSessionId === id) S.activeSessionId = null;
   persist();
 }
 function touchSession(session) {
-  session.updatedAt = new Date().toISOString();
+  session.updatedAt = nowCorrectedISO();
   persist();
 }
 
@@ -3094,8 +3816,14 @@ function writeAnnotHistoryToSave() {
   if (!V || !V.histKey) return;
   if (!save.annotHistory) save.annotHistory = {};
   var ser = serializeAnnotHistory();
+  /* Plafonds à l'écriture (les plus récentes gardées) : la pile
+     « refaire » recopie les traits entiers, sans plafond elle
+     gonflait la sauvegarde à chaque annulation. */
+  if (ser.undo.length > UNDO_CAP) ser.undo = ser.undo.slice(ser.undo.length - UNDO_CAP);
+  if (ser.redo.length > REDO_CAP) ser.redo = ser.redo.slice(ser.redo.length - REDO_CAP);
   if (ser.undo.length || ser.redo.length) save.annotHistory[V.histKey] = ser;
   else delete save.annotHistory[V.histKey];
+  dirtyHistKeys[V.histKey] = true;
 }
 /* Historique relu depuis la sauvegarde : on rattache chaque entrée
    « annuler » au trait correspondant des annotations, seulement si
@@ -3413,8 +4141,12 @@ function flushAnnotations() {
   V.dirty = false;
   save.annotations[V.topKey] = V.strokesA;
   if (V.isMix && V.botKey) save.annotations[V.botKey] = V.strokesB;
+  /* Fiches touchées par ce flush : en mode migré, persist() ne
+     réécrira en IndexedDB que celles-là. */
+  dirtyAnnotKeys[V.topKey] = true;
+  if (V.isMix && V.botKey) dirtyAnnotKeys[V.botKey] = true;
   if (!save.annotTimes) save.annotTimes = {};
-  var annotNow = new Date().toISOString();
+  var annotNow = nowCorrectedISO();
   save.annotTimes[V.topKey] = annotNow;
   if (V.isMix && V.botKey) save.annotTimes[V.botKey] = annotNow;
   /* L'historique annuler/refaire part dans la même sauvegarde que
@@ -3428,6 +4160,13 @@ function flushAnnotations() {
    pour que rien ne se perde entre le dernier trait et le reload. */
 window.addEventListener("pagehide", function () { flushAnnotations(); flushDiceSave(); kickDriveSyncNow(); });
 document.addEventListener("visibilitychange", function () { if (document.hidden) { flushAnnotations(); flushDiceSave(); kickDriveSyncNow(); } });
+/* Filet de fermeture des annotations (mode migré) : enregistré
+   APRÈS les écouteurs ci-dessus pour passer après le flush, il
+   écrit la fiche ouverte dans le tampon « .last-annot » au cas où
+   l'écriture IndexedDB du persist n'aboutirait pas avant la mort
+   de la page. */
+window.addEventListener("pagehide", writeLastAnnotBuffer);
+document.addEventListener("visibilitychange", function () { if (document.hidden) writeLastAnnotBuffer(); });
 function viewerPoint(clientX, clientY) {
   var wrap = el("vwrap");
   var rect = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
@@ -4430,7 +5169,7 @@ var DRIVE_CLIENT_ID = "";
 var DRIVE_FILE_NAME = "dungeon-pages-save.json";
 var FICHES_FOLDER_NAME = "Dungeon Pages FR";
 var SAVE_FOLDER_NAME = "Sauvegardes";
-var drive = { token: null, fileId: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false, dotState: "", syncing: false, syncPromise: null, syncQueued: false, lastSyncAt: 0, lastSaveOkAt: 0, saveDirty: false };
+var drive = { token: null, fileId: null, fileEtag: null, connected: false, timer: null, pushing: false, pushPromise: null, expiresAt: 0, renewTimer: null, pushPending: false, dotState: "", syncing: false, syncPromise: null, syncQueued: false, lastSyncAt: 0, lastSaveOkAt: 0, saveDirty: false, clockOffsetMs: 0, clockOffsetAt: 0, clockWarned: false };
 /* ---------------- Clé Client ID dans les mots de passe Chrome ----------------
    Le Client ID est présenté au navigateur comme un mot de passe
    (formulaires gate-cred-form / sync-cred-form : identifiant +
@@ -4604,32 +5343,168 @@ function forceSaveNow() {
   renderSaveStatus();
   return syncNow().then(function (ok) { renderSaveStatus(); return !!ok; });
 }
+/* ---------------- Horloge de l'appareil contre celle de Google ----------------
+   La fusion tranche entre appareils en comparant les heures des
+   actions : si l'horloge d'un appareil décale, ses actions perdent
+   (ou gagnent) à tort contre celles des autres appareils. Chaque
+   réponse Drive porte l'heure du serveur Google (en-tête Date) :
+   on mesure l'écart avec l'horloge locale à chaque réponse, on le
+   lisse par la médiane des 3 dernières mesures, et
+   nowCorrectedISO() corrige avec cet écart les NOUVEAUX
+   horodatages d'arbitrage. Les horodatages déjà écrits dans la
+   sauvegarde ne sont jamais retouchés. Un écart absurde (plus de
+   24 h) est ignoré : c'est forcément une réponse aberrante, pas
+   une horloge d'appareil. */
+var clockOffsetSamples = [];
+function noteServerClock(r, startedAt) {
+  try {
+    if (!r || !r.headers || !r.headers.get) return;
+    var d = r.headers.get("Date");
+    if (!d) return;
+    var serverMs = Date.parse(d);
+    if (!isFinite(serverMs)) return;
+    var rtt = Math.max(0, Date.now() - startedAt);
+    /* L'heure du serveur date du milieu de l'aller-retour, pas de
+       l'arrivée de la réponse : on retranche la moitié du trajet
+       de l'heure de réception avant de comparer. */
+    var offset = serverMs - (Date.now() - Math.floor(rtt / 2));
+    if (!isFinite(offset) || Math.abs(offset) > 24 * 3600 * 1000) return;
+    clockOffsetSamples.push(offset);
+    if (clockOffsetSamples.length > 3) clockOffsetSamples.shift();
+    var sorted = clockOffsetSamples.slice().sort(function (a, b) { return a - b; });
+    drive.clockOffsetMs = sorted[Math.floor(sorted.length / 2)];
+    drive.clockOffsetAt = Date.now();
+    renderClockWarning();
+  } catch (e) {}
+}
+/* Avertissement d'horloge, dans les Réglages seulement (élément
+   « clock-status », juste sous la ligne d'état de synchro de la
+   modale, jamais dans la barre du haut) : au-delà de 60 s d'écart
+   avec Google, la fusion peut mal trancher entre appareils. Il
+   disparaît tout seul quand l'écart repasse sous la minute. */
+function renderClockWarning() {
+  var cs = el("clock-status");
+  if (!cs) return;
+  var off = drive.clockOffsetMs || 0;
+  if (Math.abs(off) > 60000) {
+    var mins = Math.max(1, Math.round(Math.abs(off) / 60000));
+    cs.textContent = "L'horloge de cet appareil décale de " + mins + " min par rapport à Google, la fusion peut mal trancher.";
+    cs.style.display = "";
+    drive.clockWarned = true;
+  } else {
+    cs.textContent = "";
+    cs.style.display = "none";
+    drive.clockWarned = false;
+  }
+}
 function driveFetchRaw(path, opts) {
   var headers = {};
   if (opts && opts.headers) Object.keys(opts.headers).forEach(function (k) { headers[k] = opts.headers[k]; });
   headers["Authorization"] = "Bearer " + drive.token;
-  return fetch("https://www.googleapis.com/" + path, {
+  /* Timeout par appel (20 s par défaut, 30 s pour l'envoi multipart
+     et le téléchargement des fiches, via opts.timeoutMs) : un appel
+     vers Google qui ne répond jamais ne doit plus bloquer toute la
+     synchro indéfiniment. Sans AbortController (très vieux
+     navigateur), l'appel part sans timeout, comme avant. */
+  var ctrl = null, timer = null;
+  if ("AbortController" in window) {
+    ctrl = new AbortController();
+    timer = setTimeout(function () { ctrl.abort(); }, (opts && opts.timeoutMs) || 20000);
+  }
+  var req = {
     method: (opts && opts.method) || "GET",
     headers: headers,
     body: opts && opts.body
-  });
+  };
+  if (ctrl) req.signal = ctrl.signal;
+  var startedAt = Date.now();
+  var p = fetch("https://www.googleapis.com/" + path, req);
+  if (timer !== null) {
+    p = p.finally(function () { clearTimeout(timer); });
+  }
+  /* Chaque réponse réussie rafraîchit la mesure du décalage
+     d'horloge avec l'heure du serveur Google (voir
+     noteServerClock) ; une réponse en échec ne mesure rien. */
+  p = p.then(function (r) { noteServerClock(r, startedAt); return r; });
+  return p;
 }
 /* Appel Drive avec session entretenue : si le jeton approche de son
    expiration (1 h chez Google), on le renouvelle en silence AVANT
    l'appel ; si Google répond quand même 401, on renouvelle en silence
-   et on réessaie une fois. L'utilisateur n'a pas à se reconnecter. */
+   et on réessaie une fois. L'utilisateur n'a pas à se reconnecter.
+   Par-dessus, une boucle de réessai réseau bornée (3 tentatives au
+   total) pour les échecs transitoires : timeout (AbortError), réseau
+   coupé (TypeError), 429 (en respectant Retry-After, plafonné à
+   60 s), 408, 5xx et 403 de quota (rateLimitExceeded /
+   userRateLimitExceeded). Jamais réessayés : 400, 401 (traité par le
+   renouvellement du jeton ci-dessous, hors budget réseau), 403 hors
+   quota, 404. Les POST de création restent à UNE seule tentative :
+   un POST parti en timeout a peut-être créé le fichier côté Google,
+   le renvoyer tel quel créerait un doublon ; le cycle suivant
+   repasse par le listage avant toute recréation. Les GET et les
+   PATCH (corps capturé une fois par l'appelant) se réessaient sans
+   risque. */
 function driveFetch(path, opts) {
   opts = opts || {};
-  var attempt = function () {
+  var method = String(opts.method || "GET").toUpperCase();
+  var maxAttempts = method === "POST" ? 1 : 3;
+  var wait = function (ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  };
+  /* Délai avant la tentative n + 1 : ~500 ms puis ~1500 ms, avec
+     un peu d'aléa pour ne pas resynchroniser les appareils. */
+  var backoffMs = function (n) {
+    return (n <= 1 ? 500 : 1500) + Math.floor(Math.random() * 250);
+  };
+  var retryAfterMs = function (r) {
+    var h = null;
+    try { h = r.headers && r.headers.get ? r.headers.get("Retry-After") : null; } catch (e) {}
+    if (!h) return null;
+    var secs = Number(h);
+    var ms = isFinite(secs) ? secs * 1000 : (Date.parse(h) - Date.now());
+    if (!isFinite(ms)) return null;
+    return Math.max(0, Math.min(60000, ms));
+  };
+  /* Délai à attendre avant de réessayer après ce statut, ou null
+     si ce statut ne se réessaie jamais. Le 403 exige de lire la
+     raison dans le corps (sur un clone, pour laisser la réponse
+     intacte à l'appelant quand on ne réessaie pas). */
+  var statusRetryDelay = function (r, n) {
+    if (r.status === 429) {
+      var ra = retryAfterMs(r);
+      return Promise.resolve(ra !== null ? ra : backoffMs(n));
+    }
+    if (r.status === 408 || r.status >= 500) return Promise.resolve(backoffMs(n));
+    if (r.status === 403) {
+      if (!r.clone) return Promise.resolve(null);
+      return r.clone().json().catch(function () { return null; }).then(function (j) {
+        var reason = j && j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason;
+        return (reason === "rateLimitExceeded" || reason === "userRateLimitExceeded") ? backoffMs(n) : null;
+      });
+    }
+    return Promise.resolve(null);
+  };
+  var attempt = function (n) {
     return driveFetchRaw(path, opts).then(function (r) {
       if (r.status === 401) throw new Error("401");
-      return r;
+      if (n >= maxAttempts) return r;
+      return statusRetryDelay(r, n).then(function (delayMs) {
+        if (delayMs === null) return r;
+        return wait(delayMs).then(function () { return attempt(n + 1); });
+      });
+    }, function (err) {
+      var retryable = !!err && (err.name === "AbortError" || err instanceof TypeError);
+      if (retryable && n < maxAttempts) {
+        return wait(backoffMs(n)).then(function () { return attempt(n + 1); });
+      }
+      throw err;
     });
   };
+  var firstAttempt = function () { return attempt(1); };
   var pre = (drive.connected && drive.expiresAt && Date.now() >= drive.expiresAt - 30000)
     ? ensureDriveToken().catch(function () {})
     : Promise.resolve();
-  return pre.then(attempt).catch(function (err) {
+  return pre.then(firstAttempt).catch(function (err) {
     if (err && err.message === "401" && drive.connected) {
       /* Avant le premier geste, jamais de nouvelle demande à
          Google (elle ouvrirait sa fenêtre) : on déclare la session
@@ -4640,7 +5515,7 @@ function driveFetch(path, opts) {
         setSyncStatus("session Google expirée", "busy");
         throw err;
       }
-      return requestDriveToken(false).then(attempt).catch(function () {
+      return requestDriveToken(false).then(firstAttempt).catch(function () {
         drive.connected = false;
         clearStoredDriveToken();
         setSyncStatus("session Google expirée", "busy");
@@ -4684,24 +5559,39 @@ function driveApiError(status, j) {
    dernière fois pour la fusion, jamais recréées. */
 function listSaveFiles() {
   var f = driveFolder();
-  if (!f) return Promise.resolve([]);
+  if (!f) return Promise.resolve({ ok: true, files: [] });
   var byId = {};
   var collect = function (parent, where) {
     var q = "name='" + DRIVE_FILE_NAME + "' and '" + parent + "' in parents and trashed=false";
-    return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=200&q=" + encodeURIComponent(q))
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        (j.files || []).forEach(function (x) {
-          if (x && x.id && !byId[x.id]) byId[x.id] = { id: x.id, modifiedTime: x.modifiedTime || "", where: where };
-        });
+    return driveFetch("drive/v3/files?fields=files(id,name,modifiedTime,etag)&orderBy=modifiedTime%20desc&pageSize=200&q=" + encodeURIComponent(q))
+      .then(function (r) {
+        if (!r.ok) throw driveApiError(r.status, null);
+        return r.json();
       })
-      .catch(function () {});
+      .then(function (j) {
+        if (j && j.error) throw driveApiError(0, j);
+        (j.files || []).forEach(function (x) {
+          if (x && x.id && !byId[x.id]) byId[x.id] = { id: x.id, modifiedTime: x.modifiedTime || "", etag: x.etag || "", where: where };
+        });
+        return true;
+      });
   };
   /* Les deux listes partent en parallèle : la synchro temps réel
      ne perd plus un aller-retour réseau à lister le dossier puis
-     la racine l'un après l'autre. */
-  return Promise.all([collect(f.id, "folder"), collect("root", "root")])
-    .then(function () {
+     la racine l'un après l'autre. Le statut est suivi par parent :
+     un échec du dossier « Sauvegardes » fait échouer le listage
+     entier (l'appelant abandonne le cycle au lieu de croire le
+     dossier vide et de créer un doublon) ; un échec de la seule
+     racine n'empêche pas d'utiliser les fichiers du dossier.
+     Résultat : { ok: true, files: [...] } ou
+     { ok: false, files: [], error } — jamais une liste vide
+     présentée comme un succès après un échec. */
+  var settle = function (p) {
+    return p.then(function () { return true; }, function (err) { return err || new Error("listage Drive en échec"); });
+  };
+  return Promise.all([settle(collect(f.id, "folder")), settle(collect("root", "root"))])
+    .then(function (res) {
+      if (res[0] !== true) return { ok: false, files: [], error: res[0] };
       var list = Object.keys(byId).map(function (id) { return byId[id]; });
       list.sort(function (a, b) {
         if (a.where !== b.where) return a.where === "folder" ? -1 : 1;
@@ -4709,7 +5599,7 @@ function listSaveFiles() {
         if (byTime !== 0) return byTime;
         return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       });
-      return list;
+      return { ok: true, files: list };
     });
 }
 /* Une copie illisible (réseau coupé, contenu abîmé) donne null :
@@ -4717,7 +5607,16 @@ function listSaveFiles() {
    une sauvegarde vide. */
 function pullSaveFile(id) {
   return driveFetch("drive/v3/files/" + id + "?alt=media")
-    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      /* Lecture réussie de la copie canonique : son etag devient
+         la référence pour l'écriture conditionnelle du prochain
+         envoi (If-Match, voir pushToDrive). */
+      if (r.ok && id === drive.fileId && r.headers && r.headers.get) {
+        var et = r.headers.get("ETag");
+        if (et) drive.fileEtag = et;
+      }
+      return r.json();
+    })
     .then(function (j) {
       return j && typeof j === "object" && !j.error ? normalizeSave(j) : null;
     })
@@ -4739,9 +5638,23 @@ function trashSaveFile(id) {
   }).then(function (r) { if (!r.ok) trashFailedIds[id] = true; })
     .catch(function () { trashFailedIds[id] = true; });
 }
+/* Conflits d'écriture conditionnelle (412) déjà essuyés dans la
+   suite d'envois en cours : bornés à 3 tentatives au total, puis
+   abandon propre (voir le traitement du 412 dans pushToDrive).
+   Remis à zéro à chaque envoi réussi et après un abandon. */
+var push412Attempts = 0;
 function pushToDrive() {
   if (!drive.connected) { drive.pushPending = true; return Promise.resolve(false); }
   if (drive.pushing && drive.pushPromise) return drive.pushPromise;
+  /* Garde-fou de la migration : ne JAMAIS pousser une sauvegarde
+     dont les annotations sont vides alors que la migration en a
+     rangé en IndexedDB (hydratation ratée ou pas faite) : le
+     fichier Drive, construit depuis la mémoire, perdrait tous
+     les traits. L'envoi est reporté, la copie locale reste. */
+  if (saveMigrated && (saveHydrationFailed || (idbAnnotKeyCount > 0 && !(save.annotations && Object.keys(save.annotations).length)))) {
+    drive.pushPending = true;
+    return Promise.resolve(false);
+  }
   var f = driveFolder();
   if (!f) { drive.pushPending = true; setSyncStatus("dossier des sauvegardes non détecté", "busy"); return Promise.resolve(false); }
   drive.pushing = true;
@@ -4755,15 +5668,56 @@ function pushToDrive() {
     var url = drive.fileId
       ? "upload/drive/v3/files/" + drive.fileId + "?uploadType=multipart"
       : "upload/drive/v3/files?uploadType=multipart";
-    return driveFetch(url, { method: drive.fileId ? "PATCH" : "POST", body: form })
+    /* Écriture conditionnelle : sur un fichier existant (PATCH),
+       If-Match porte le dernier etag connu du fichier. Si un autre
+       appareil a écrit entre notre lecture et cet envoi, Drive
+       répond 412 au lieu d'écraser son travail (traitement du 412
+       ci-dessous). Jamais d'If-Match sur la création (POST). */
+    var sendHeaders = {};
+    if (drive.fileId && drive.fileEtag) sendHeaders["If-Match"] = drive.fileEtag;
+    return driveFetch(url, { method: drive.fileId ? "PATCH" : "POST", headers: sendHeaders, body: form, timeoutMs: 30000 })
       .then(function (r) {
         return r.json().catch(function () { return null; }).then(function (j) {
           if (!r.ok || !j || !j.id) throw driveApiError(r.status, j);
           drive.fileId = j.id;
+          /* L'etag renvoyé par l'envoi devient la référence ; s'il
+             est absent, on oublie l'ancien plutôt que de pousser
+             plus tard avec un etag périmé. */
+          drive.fileEtag = j.etag || null;
         });
       });
   };
   drive.pushPromise = send([f.id])
+    .catch(function (err) {
+      /* 412 (précondition échouée) : le fichier a changé depuis
+         notre lecture, un autre appareil a poussé entre-temps.
+         Intercepter AVANT le 403/404 ci-dessous : JAMAIS la
+         corbeille sur un 412, le fichier distant est sain, c'est
+         notre copie qui est périmée. On oublie l'etag et on repart
+         pour un cycle complet (re-lister, re-lire, re-fusionner,
+         re-pousser), jamais un simple renvoi du même corps : il
+         est capturé une fois en début de pushToDrive et serait
+         périmé. Le redémarrage passe par syncQueued : pushToDrive
+         est appelé depuis syncNow, dont la fin relance un cycle
+         neuf, sans retourner la promesse déjà en cours. Borné à
+         3 tentatives au total ; au-delà, abandon propre, copie
+         locale intacte, pushPending pour les relances. */
+      if (err && err.status === 412) {
+        drive.fileEtag = null;
+        if (push412Attempts < 2) {
+          push412Attempts++;
+          drive.syncQueued = true;
+          var retryErr = new Error("conflit d'écriture Drive (412), nouveau cycle de synchro");
+          retryErr.conflict412 = true;
+          throw retryErr;
+        }
+        push412Attempts = 0;
+        var giveUpErr = new Error("conflit d'écriture Drive (412) répété");
+        giveUpErr.conflict412GiveUp = true;
+        throw giveUpErr;
+      }
+      throw err;
+    })
     .catch(function (err) {
       /* Fichier existant pas modifiable par l'app (403/404 : avec la
          portée drive.file, un fichier créé à la main ou par une autre
@@ -4782,12 +5736,14 @@ function pushToDrive() {
       if (drive.fileId && (err.status === 403 || err.status === 404)) {
         var oldId = drive.fileId;
         drive.fileId = null;
+        drive.fileEtag = null;
         delete trashFailedIds[oldId];
         return trashSaveFile(oldId).then(function () { return send([f.id]); });
       }
       throw err;
     })
     .then(function () {
+      push412Attempts = 0;
       drive.pushPending = false;
       drive.lastSaveOkAt = Date.now();
       drive.saveDirty = false;
@@ -4796,7 +5752,12 @@ function pushToDrive() {
     })
     .catch(function (err) {
       drive.pushPending = true;
-      setSyncStatus("échec d'envoi · " + ((err && err.message) || "erreur inconnue"), "busy");
+      /* Conflit 412 : soit le cycle repart tout seul (syncQueued),
+         soit on vient d'abandonner après 3 tentatives ; dans les
+         deux cas le message est celui du conflit, pas un « échec
+         d'envoi » générique. */
+      if (err && (err.conflict412 || err.conflict412GiveUp)) setSyncStatus("conflit de synchro, réessaie…", "busy");
+      else setSyncStatus("échec d'envoi · " + ((err && err.message) || "erreur inconnue"), "busy");
       return false;
     })
     .finally(function () { drive.pushing = false; drive.pushPromise = null; renderSaveStatus(); });
@@ -4895,6 +5856,66 @@ function mergeSaves(local, remote, protectKeys) {
     || (sideActionAt(local) > sideActionAt(remote) ? sideActionAt(local) : sideActionAt(remote));
   return out;
 }
+/* Application d'une sauvegarde fusionnée : elle remplace la copie
+   en mémoire et la copie locale, puis tout ce qui affiche la
+   sauvegarde est rafraîchi (dés et sac relus depuis la fusion,
+   traits de la fiche ouverte adoptés, listes de parties, grille
+   des fiches). Factorisée depuis le bloc de fusion de syncNow et
+   partagée avec l'écouteur « storage » (fusion avec la copie d'un
+   autre onglet) : les deux chemins appliquent une fusion de
+   exactement la même façon. Un contenu identique à celui en
+   mémoire ne fait rien. N'appelle jamais persist() : l'écriture
+   locale est directe, pour ne pas relancer un cycle depuis une
+   fusion. */
+function applyMergedSave(merged, remoteAnnotTimes) {
+  if (!merged || JSON.stringify(merged) === JSON.stringify(save)) return false;
+  var prevAnnot = save.annotations || {}, prevHist = save.annotHistory || {};
+  save = merged;
+  /* Écriture directe (jamais persist, pour ne pas relancer un
+     cycle depuis une fusion) mais par le même point de passage
+     que persist : légère + secours « .bak » en mode migré,
+     complète sinon, et une erreur de quota est signalée au lieu
+     d'être avalée. C'est l'écriture directe qui suit la fusion
+     dans syncNow. */
+  writeLocalSave();
+  if (isMigratedMode()) {
+    /* La fusion a pu adopter des traits venus d'ailleurs (Drive,
+       autre onglet) ou en écarter : les fiches et clés
+       d'historique changées sont rangées en IndexedDB, et celles
+       qu'une copie légère désignait sans les contenir sont
+       rechargées depuis IndexedDB. */
+    Object.keys(save.annotations || {}).forEach(function (k) {
+      if (JSON.stringify(prevAnnot[k]) !== JSON.stringify(save.annotations[k])) dirtyAnnotKeys[k] = true;
+    });
+    Object.keys(prevAnnot).forEach(function (k) {
+      if (!save.annotations || !(k in save.annotations)) dirtyAnnotKeys[k] = true;
+    });
+    Object.keys(save.annotHistory || {}).forEach(function (k) {
+      if (JSON.stringify(prevHist[k]) !== JSON.stringify(save.annotHistory[k])) dirtyHistKeys[k] = true;
+    });
+    Object.keys(prevHist).forEach(function (k) {
+      if (!save.annotHistory || !(k in save.annotHistory)) dirtyHistKeys[k] = true;
+    });
+    persistDirtyAnnotsToIdb();
+    fillMissingAnnotsFromIdb(save, remoteAnnotTimes);
+  }
+  if (!inPlay()) { hydratedDiceFor = null; onActiveSessionChanged(); }
+  else if (!rolling) {
+    /* Partie ouverte sur cet appareil : si la fusion a apporté la
+       version plus avancée venue d'ailleurs, les dés et le sac
+       affichés sont relus depuis la sauvegarde fusionnée, sans
+       recharger la page (un lancer en cours, lui, n'est jamais
+       interrompu). */
+    hydratedDiceFor = null; onActiveSessionChanged();
+  }
+  /* Traits de la fiche ouverte : si ceux d'ailleurs ont gagné la
+     fusion, la visionneuse les adopte tout de suite, sans fermer
+     ni rouvrir la fiche. */
+  adoptSaveAnnotationsInViewer();
+  refreshSessionLists();
+  updateFicheGrid();
+  return true;
+}
 /* Cycle de synchro complet : on liste TOUTES les copies du fichier
    de sauvegarde (dossier « Sauvegardes » et racine), on les lit
    toutes, on fusionne leur contenu avec l'état local, puis on
@@ -4911,6 +5932,10 @@ function mergeSaves(local, remote, protectKeys) {
    l'autre. Retourne true si le Drive est à jour à la fin du
    cycle. */
 function syncNow() {
+  /* Tant que l'hydratation n'est pas finie, la copie en mémoire
+     est incomplète : aucun cycle, pour ne jamais pousser un état
+     partiel par-dessus le Drive. */
+  if (!saveReady) return Promise.resolve(false);
   if (drive.syncing && drive.syncPromise) { drive.syncQueued = true; return drive.syncPromise; }
   if (!drive.connected || !driveFolder()) return Promise.resolve(false);
   drive.syncing = true;
@@ -4931,9 +5956,23 @@ function syncNow() {
     return ok;
   };
   drive.syncPromise = listSaveFiles()
-    .then(function (files) {
-      if (!files.length) { drive.fileId = null; return pushToDrive(); }
+    .then(function (res) {
+      /* Listage en échec : on abandonne le cycle SANS rien créer.
+         Croire le dossier vide après un échec (coupure réseau,
+         403…) et créer un fichier neuf, c'est ce qui a semé les
+         doublons de sauvegarde ; la relance périodique réessaiera,
+         pushPending reste vrai via finish(false). */
+      if (!res.ok) {
+        setSyncStatus("listage Drive en échec, synchro reportée", "busy");
+        return false;
+      }
+      var files = res.files;
+      if (!files.length) { drive.fileId = null; drive.fileEtag = null; return pushToDrive(); }
       drive.fileId = files[0].id;
+      /* L'etag du listage devient la référence de l'écriture
+         conditionnelle : si le fichier change entre ce listage et
+         l'envoi, Drive répondra 412 au lieu d'écraser. */
+      drive.fileEtag = files[0].etag || null;
       return Promise.all(files.map(function (x) { return pullSaveFile(x.id); }))
         .then(function (remotes) {
           var readable = remotes.filter(function (x) { return !!x; });
@@ -4950,35 +5989,10 @@ function syncNow() {
              une page laissée ouverte peut recevoir la version plus
              avancée d'un autre appareil au lieu d'imposer la
              sienne. */
-          var protect = null;
-          if (typeof V !== "undefined" && V && V.topKey && (V.dirty || V.current)) {
-            protect = {};
-            protect[V.topKey] = true;
-            if (V.botKey) protect[V.botKey] = true;
-          }
+          var protect = currentGestureProtect();
           var merged = mergeSaves(save, remoteMerged, protect);
           var mergedJson = JSON.stringify(merged);
-          if (mergedJson !== JSON.stringify(save)) {
-            save = merged;
-            try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
-            if (!inPlay()) { hydratedDiceFor = null; onActiveSessionChanged(); }
-            else if (!rolling) {
-              /* Partie ouverte sur cet appareil : si la fusion a
-                 apporté la version plus avancée venue d'un autre
-                 appareil, les dés et le sac affichés sont relus
-                 depuis la sauvegarde fusionnée, sans recharger la
-                 page (un lancer en cours, lui, n'est jamais
-                 interrompu). */
-              hydratedDiceFor = null; onActiveSessionChanged();
-            }
-            /* Traits de la fiche ouverte : si ceux d'un autre
-               appareil ont gagné la fusion, la visionneuse les
-               adopte tout de suite, sans fermer ni rouvrir la
-               fiche. */
-            adoptSaveAnnotationsInViewer();
-            refreshSessionLists();
-            updateFicheGrid();
-          }
+          applyMergedSave(merged);
           if (files.length === 1 && mergedJson === JSON.stringify(remoteMerged)) {
             drive.lastSaveOkAt = Date.now();
             drive.saveDirty = false;
@@ -5050,6 +6064,12 @@ function loadGisClient() {
    l'adresse autorisée, comme dans n'importe quel flux OAuth par
    redirection. */
 var CANONICAL_ORIGIN = "https://ermenbracht.github.io";
+/* Origines autorisées pour le retour du relais OAuth : le
+   « state » n'est pas signé, n'importe qui peut en forger un
+   avec une adresse de retour arbitraire ; le jeton ne repart
+   (postMessage ou redirection) que vers une origine de cette
+   liste, tout le reste est refusé dans handleOAuthRelayReturn. */
+var ALLOWED_RELAY_RETURN_ORIGINS = ["https://ermenbracht.github.io"];
 function oauthRelayNeeded() {
   try {
     if (!window.location || !/^https?:$/.test(window.location.protocol)) return false;
@@ -5229,6 +6249,15 @@ function handleOAuthRelayReturn() {
     if (!om) return false;
     targetOrigin = om[0];
   }
+  var relayMsgBox = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#171310;color:#f3e9d2;font-family:Georgia,serif;text-align:center;padding:24px"><p style="font-size:19px;line-height:1.5">';
+  /* Liste blanche des origines de retour : le « state » n'étant
+     pas signé, une origine hors liste signifie une adresse de
+     retour forgée ; on refuse AVANT les deux voies de sortie
+     (postMessage et redirection), le jeton ne part nulle part. */
+  if (ALLOWED_RELAY_RETURN_ORIGINS.indexOf(targetOrigin) === -1) {
+    try { document.body.innerHTML = relayMsgBox + "Adresse de retour non autorisée.<br>Ferme cette fenêtre et réessaie depuis l'app.</p></div>"; } catch (e) {}
+    return true;
+  }
   var msg = { type: "dp-oauth-relay", nonce: m[1] };
   if (params.access_token) { msg.access_token = params.access_token; msg.expires_in = params.expires_in || ""; }
   else msg.error = params.error || "access_denied";
@@ -5236,7 +6265,6 @@ function handleOAuthRelayReturn() {
   try {
     if (window.opener && !window.opener.closed) { window.opener.postMessage(msg, targetOrigin); sent = true; }
   } catch (e) {}
-  var relayMsgBox = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#171310;color:#f3e9d2;font-family:Georgia,serif;text-align:center;padding:24px"><p style="font-size:19px;line-height:1.5">';
   if (sent) {
     try { document.body.innerHTML = relayMsgBox + "Connexion à Google réussie.<br>Cette fenêtre va se fermer.</p></div>"; } catch (e) {}
     setTimeout(function () { try { window.close(); } catch (e) {} }, 800);
@@ -5872,7 +6900,7 @@ function clearHiRes() {
   HIRES = {};
 }
 function driveFileBlob(id) {
-  return driveFetch("drive/v3/files/" + id + "?alt=media").then(function (r) { return r.blob(); });
+  return driveFetch("drive/v3/files/" + id + "?alt=media", { timeoutMs: 30000 }).then(function (r) { return r.blob(); });
 }
 function gateStatus(txt) {
   var s = el("gate-status");
@@ -6240,7 +7268,13 @@ function gateInit() {
      Google se fait en silence en arrière-plan. Sans cache, on retombe
      sur l'ancien chemin : reconnexion silencieuse, puis téléchargement
      (qui remplira le cache pour les fois suivantes). */
-  fillClientIdFromPasswords().then(function () {
+  /* Stockage de la sauvegarde d'abord : migration vérifiée ou
+     hydratation depuis IndexedDB, AVANT startApp, tout premier
+     persist et tout syncNow (saveReady garde les écritures
+     jusque-là). */
+  prepareSaveStorage().then(function () {
+    return fillClientIdFromPasswords();
+  }).then(function () {
     return loadCachedFiches();
   }).then(function (fromCache) {
     if (fromCache) {
@@ -6428,6 +7462,9 @@ function armReset() {
 function doReset() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
   try { localStorage.removeItem(CFG_KEY); } catch (e) {}
+  try { localStorage.removeItem(SAVE_BAK_KEY); } catch (e) {}
+  try { localStorage.removeItem(SAVE_LAST_ANNOT_KEY); } catch (e) {}
+  try { localStorage.removeItem(SAVE_IDB_FLAG_KEY); } catch (e) {}
   storeCfg({ keyCleared: true });
   var g = el("gate-client-id"), d = el("drive-client-id");
   if (g) g.value = "";
@@ -6441,6 +7478,14 @@ function doReset() {
     req.onblocked = function () { setTimeout(reload, 400); };
     setTimeout(reload, 1200);
   } catch (e) { reload(); }
+  /* La base IndexedDB de la sauvegarde part aussi : annotations,
+     historique et copie de secours complète. */
+  try {
+    var reqSave = indexedDB.deleteDatabase(SAVE_DB_NAME);
+    reqSave.onsuccess = reload;
+    reqSave.onerror = reload;
+    reqSave.onblocked = function () { setTimeout(reload, 400); };
+  } catch (e) {}
 }
 var _resetBtn = el("btn-reset"); if (_resetBtn) _resetBtn.addEventListener("click", function () {
   if (!resetArmed) { armReset(); return; }
@@ -6453,6 +7498,11 @@ function openSyncModal() {
   if (cfg.clientId) el("drive-client-id").value = cfg.clientId;
   var ver = el("app-version-label");
   if (ver) ver.textContent = APP_VERSION;
+  /* Ligne d'état du stockage local : les tailles sont mesurées
+     ici, à l'ouverture des Réglages (et après la migration),
+     jamais à chaque trait. */
+  measureLocalSizes();
+  renderLocalSaveStatus();
   renderFolder();
   renderFichesFolder();
   applyDeviceMode();
