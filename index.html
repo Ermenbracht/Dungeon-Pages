@@ -519,6 +519,7 @@ body.appareil-tablette #mainview.mainwrap-rules { height: calc(100dvh - var(--na
 .undo-btn { display: flex; height: 2.75rem; width: 2.75rem; align-items: center; justify-content: center; border-radius: 9999px; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 20px 25px -5px rgba(0, 0, 0, 0.45); border: none; padding: 0; transition: filter 0.15s; }
 .undo-btn:not(:disabled):hover { filter: brightness(1.25); }
 .undo-btn:disabled { opacity: 0.5; }
+.undo-wrap .undo-btn { background: rgba(38, 33, 26, 0.38); background: color-mix(in srgb, var(--surface-dark) 38%, transparent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 8px 16px -6px rgba(0, 0, 0, 0.3); }
 .undo-btn.on { background: var(--gold); color: #241d12; }
 
 /* Commandes de la feuille en bas à droite (main, −, +) : visibles
@@ -788,11 +789,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMTA=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMTE=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.10";
+var APP_VERSION = "20261129.11";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
