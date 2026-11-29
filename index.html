@@ -228,11 +228,13 @@ body.fs-x #mainnav { padding-left: 6.75rem; }
    entre les deux boutons. */
 #nav-cloud { margin-right: 0; }
 #nav-fs { margin-left: 0; }
-/* Les pastilles (nuage, sac) sont ancrées sur l'icône elle-même, pas
+/* La pastille du nuage est ancrée sur l'icône elle-même, pas
    sur le bouton : le bouton peut être large (flex en portrait) ou le
-   menu décalé (padding-left fs-x), la pastille reste sur l'icône. */
+   menu décalé (padding-left fs-x), la pastille reste sur l'icône.
+   Aucune pastille sur l'icône du sac de dés : elle y apparaissait
+   dès qu'une partie était en cours, sans rien expliquer, et elle
+   a été retirée à la demande de David. */
 .navbtn .icowrap { position: relative; display: inline-flex; flex-shrink: 0; }
-.navbtn .sac-dot { position: absolute; right: -0.34rem; top: -0.28rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--gold); }
 .navbtn .dot { position: absolute; top: -0.28rem; right: -0.34rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #8a7c60; }
 .navbtn .dot.on { background: #7fc96b; }
 .navbtn .dot.busy { background: #e0b64f; }
@@ -916,11 +918,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMjU=) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMjY=) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.25";
+var APP_VERSION = "20261129.26";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -1715,7 +1717,6 @@ function renderNav() {
   var ip = inPlay();
   html += '<button type="button" class="navbtn' + (ip ? "" : " off") + '" id="nav-sac"' + (ip ? "" : ' aria-disabled="true"') + ">"
     + '<span class="icowrap">' + icon("backpack", 16)
-    + (ip && activeSession() ? '<span class="sac-dot" aria-hidden="true"></span>' : "")
     + '</span><span class="lbl">Sac de dés</span>'
     + "</button>";
   html += '<button type="button" class="navbtn fs-only" id="nav-cloud" aria-label="Réglages et sauvegarde immédiate">'
@@ -3461,18 +3462,26 @@ function applyWrapWidth() {
   if (w) { wrap.style.width = w + "px"; wrap.style.maxWidth = "none"; }
   applySheetDetach(wrap);
 }
-/* Feuille zoomée : une grande marge tout autour d'elle, sur les
-   QUATRE côtés (gauche, droite, haut et bas), pour pouvoir
-   l'éloigner des bords de l'écran en la déplaçant. Sans cette
-   marge, le déplacement bloque dès que le bord de la feuille
-   touche le bord de l'écran : la feuille reste collée au cadre
-   et on ne peut pas la tirer plus loin. La marge fait partie de
-   la zone défilante, donc la feuille se déplace dedans librement.
-   À 100 %, aucune marge : la feuille reste centrée comme avant. */
+/* Feuille zoomée, en mode Tablette seulement : une grande marge
+   tout autour d'elle, sur les QUATRE côtés (gauche, droite, haut
+   et bas), pour pouvoir l'éloigner des bords de l'écran en la
+   déplaçant au doigt. Sans cette marge, le déplacement bloque dès
+   que le bord de la feuille touche le bord de l'écran : la feuille
+   reste collée au cadre et on ne peut pas la tirer plus loin. La
+   marge fait partie de la zone défilante, donc la feuille se
+   déplace dedans librement.
+   En mode Ordinateur, AUCUNE marge de détachement, à aucun zoom :
+   la molette défile la feuille bord à bord, comme les pages des
+   Règlements, sans bande vide en haut ni sur les côtés (la grande
+   marge y donnait un défilement avec un énorme vide au-dessus de
+   la fiche). La feuille y reste centrée horizontalement.
+   À 100 %, aucune marge non plus : la feuille reste centrée
+   comme avant. */
 function applySheetDetach(wrap) {
   if (!wrap || !V) return;
   var zoomed = V.wrapWidth != null && V.baseWidth && V.wrapWidth > V.baseWidth + 1;
-  wrap.style.margin = zoomed ? "30vh 30vw" : "";
+  if (!zoomed) { wrap.style.margin = ""; return; }
+  wrap.style.margin = deviceMode() === "ordinateur" ? "0 auto" : "30vh 30vw";
 }
 /* Double tap : retour à la fiche ajustée à l'écran (100 %), position
    de départ : toute la hauteur de la feuille visible d'un coup. */
@@ -6354,6 +6363,11 @@ function setDeviceMode(mode) {
   if (V) {
     V.drawMode = mode === "tablette" ? "crayon" : "souris";
     renderViewerTools();
+    /* La marge de détachement de la feuille zoomée dépend du mode
+       (aucune en Ordinateur, grande en Tablette) : on la réapplique
+       tout de suite à la fiche ouverte, sans attendre un zoom. */
+    var vw = el("vwrap");
+    if (vw) applySheetDetach(vw);
   }
 }
 el("mode-tablette").addEventListener("click", function () { setDeviceMode("tablette"); });
