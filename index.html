@@ -772,11 +772,11 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    page en mémoire, c'est que le navigateur a gardé une vieille
    page — on recharge une fois pour afficher la vraie dernière
    version. Relire la page elle-même (plutôt qu'un fichier séparé
-   comme data:text/plain;base64,MjAyNjExMjkuMg==) fait que la vérification fonctionne
+   comme data:text/plain;base64,MjAyNjExMjkuMw==) fait que la vérification fonctionne
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.2";
+var APP_VERSION = "20261129.3";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -960,7 +960,7 @@ function nomPartie(title) { return String(title).replace(/^\d+\s*·\s*/, ""); }
 /* ---------------- Icônes (Lucide, inline) ---------------- */
 var ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
-  swords: '<polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/><polyline points="14.5 17.5 21 6 21 3 18 3 6.5 14.5"/><line x1="5" x2="3" y1="21" y2="19"/>',
+  sword: '<polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/>',
   scroll: '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
   backpack: '<path d="M4 10V6a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4"/><path d="M8 6h8"/><path d="M8 21v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5"/><path d="M8 10h8"/><path d="M8 18h8"/><path d="M4 10v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10"/>',
   maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
@@ -1496,7 +1496,7 @@ function renderNav() {
   var nav = el("mainnav");
   if (!nav) return;
   var html = "";
-  [["accueil", "Accueil", "grid"], ["reglements", "Règlements", "scroll"], ["enjeu", "Aventures", "swords"]].forEach(function (t) {
+  [["accueil", "Accueil", "grid"], ["reglements", "Règlements", "scroll"], ["enjeu", "Aventures", "sword"]].forEach(function (t) {
     var active = S.view === t[0] && !S.selection;
     html += '<button type="button" class="navbtn' + (active ? " active" : "") + '" data-nav="' + t[0] + '" aria-pressed="' + active + '">'
       + icon(t[2], 16) + '<span class="lbl">' + t[1] + "</span></button>";
