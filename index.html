@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="format-detection" content="telephone=no" />
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
@@ -134,7 +135,7 @@ input, select { font: inherit; }
   background-position: center;
   pointer-events: none;
 }
-.mainwrap { margin: 0 auto; width: 100%; max-width: 72rem; padding: 0 1rem 2.5rem; }
+.mainwrap { margin: 0 auto; width: 100%; max-width: 60rem; padding: 0 1rem 2.5rem; }
 /* #mainview est LA zone qui défile, dans toutes les vues : il
    occupe toute la largeur de l'écran, donc sa barre de défilement
    est collée au bord droit de l'écran, jamais à côté du contenu,
@@ -145,7 +146,7 @@ input, select { font: inherit; }
    colonne centrée : chaque vue centre la sienne (.aventures,
    .rules-inner, et les sections de l'Accueil juste en dessous). */
 #mainview { flex: 1 1 auto; min-height: 0; max-width: none; overflow-y: auto; overscroll-behavior: contain; }
-#mainview.mainwrap-home > section { width: 100%; max-width: 72rem; margin-left: auto; margin-right: auto; }
+#mainview.mainwrap-home > section { width: 100%; max-width: 60rem; margin-left: auto; margin-right: auto; }
 
 /* ---------- Menu du haut ---------- */
 .navbar-wrap { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border-dark); background: var(--bg); padding-top: env(safe-area-inset-top, 0px); }
@@ -372,7 +373,7 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .btn-voir { margin-top: 1rem; height: 2.75rem; width: 100%; font-size: 1rem; }
 
 /* ---------- Aventures ---------- */
-.aventures { margin: 0 auto; width: 100%; max-width: 620px; padding: 1rem 0 2rem; }
+.aventures { margin: 0 auto; width: 100%; max-width: 60rem; padding: 1rem 0 2rem; }
 .avstack { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.25rem; }
 .avcard { border-radius: 0.75rem; background: var(--surface-dark); padding: 1rem; color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark), 0 2px 8px rgba(0, 0, 0, 0.3); }
 .avcard .t { font-family: var(--font-display); font-size: 1rem; margin: 0; }
@@ -649,6 +650,12 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
    avec lui. */
 .sync-bottom-row { justify-content: space-between; align-items: center; }
 .sync-bottom-row .app-version { margin-left: auto; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Bouton « Update » : juste au-dessus du numéro de version, aligné
+   à droite comme lui, petit et discret. Il force un rechargement
+   de la page en contournant le cache (voir btn-app-update en JS). */
+.sync-update-row { justify-content: flex-end; margin-bottom: 0.3rem; }
+.modal button.btn-update { min-height: 0; padding: 0.22rem 0.6rem; font-size: 0.78rem; line-height: 1.2; color: var(--dim); background: transparent; border: 1px solid var(--border); border-radius: 9999px; opacity: 0.8; }
+.modal button.btn-update:hover { opacity: 1; color: var(--text); filter: none; }
 
 /* ---------- Sac de dés ---------- */
 .bag-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
@@ -897,6 +904,9 @@ body:has(.modal.show) #mainview::-webkit-scrollbar-thumb, body:has(.modal.show) 
     <div class="row">
       <span class="status">Dossier des sauvegardes : <b id="drive-folder-name">non détecté</b></span>
     </div>
+    <div class="row sync-update-row">
+      <button type="button" class="btn-update" id="btn-app-update">Update</button>
+    </div>
     <div class="row sync-bottom-row">
       <span class="status">Dossier des fiches : <b id="drive-fiches-folder-name">non détecté</b></span>
       <span class="status app-version" id="app-version-label" aria-label="Version de l'app"></span>
@@ -930,7 +940,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.32";
+var APP_VERSION = "20261129.35";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -6543,11 +6553,36 @@ var _resetBtn = el("btn-reset"); if (_resetBtn) _resetBtn.addEventListener("clic
   doReset();
 });
 
+/* ---------------- Update manuel (Réglages, bouton « Update ») ----------------
+   Sur iPad, une page enregistrée sur l'écran d'accueil garde
+   parfois son ancienne version en cache : un rechargement simple
+   ne suffit pas. Ce bouton recharge la page avec un paramètre
+   anti-cache (?v=horodatage) pour forcer le téléchargement de la
+   version servie. Il ne touche à aucune sauvegarde : ni
+   localStorage, ni IndexedDB, ni Google Drive ne sont effacés ou
+   réinitialisés ; avant de partir, on écrit juste localement ce
+   qui était en attente (les mêmes écritures synchrones que la
+   sauvegarde manuelle du nuage), pour ne rien perdre. */
+var _updateBtn = el("btn-app-update"); if (_updateBtn) _updateBtn.addEventListener("click", function () {
+  try { forceSaveNow(); } catch (e) {}
+  var href = window.location.href;
+  var hash = "";
+  var hi = href.indexOf("#");
+  if (hi !== -1) { hash = href.slice(hi); href = href.slice(0, hi); }
+  href = href.replace(/([?&])(v|dpv)=[^&]*&?/g, "$1").replace(/[?&]$/, "");
+  var sep = href.indexOf("?") === -1 ? "?" : "&";
+  window.location.replace(href + sep + "v=" + Date.now() + hash);
+});
+
 function openSyncModal() {
   var cfg = loadCfg();
   if (cfg.clientId) el("drive-client-id").value = cfg.clientId;
   var ver = el("app-version-label");
-  if (ver) ver.textContent = APP_VERSION;
+  /* Numéro affiché coupé par un espace insécable de largeur nulle :
+     le texte visible reste « 20261129.35 », mais iOS ne peut plus le
+     reconnaître comme un numéro de téléphone cliquable (en plus de la
+     balise meta format-detection telephone=no). */
+  if (ver) ver.textContent = APP_VERSION.replace(/^(\d{4})/, "$1\u200B");
   renderFolder();
   renderFichesFolder();
   applyDeviceMode();
