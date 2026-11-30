@@ -818,21 +818,6 @@ body:has(.modal.show) #mainview::-webkit-scrollbar-thumb, body:has(.modal.show) 
 .save-prog { height: 0.45rem; border-radius: 9999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; margin: 0 0 0.3rem; }
 .save-prog-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 9999px; }
 
-/* ---------- Écran large : contenu aussi large que le menu du haut ----------
-   À partir de 640px (tablette et ordinateur), le menu du haut occupe
-   toute la largeur de l'écran, mais le contenu restait dans une
-   colonne centrée étroite (.aventures à 620px, Accueil à 72rem,
-   Règlements à 68rem), avec de grandes marges vides. On lève ces
-   plafonds pour que le contenu prenne la même largeur que le menu.
-   En dessous de 640px (téléphone), rien ne change : le contenu y
-   remplit déjà l'écran. Placé en fin de feuille pour passer après
-   les règles de base de même spécificité. */
-@media (min-width: 640px) {
-  .mainwrap { max-width: none; }
-  #mainview.mainwrap-home > section { max-width: none; }
-  .aventures { max-width: none; }
-  .rules-inner { max-width: none; }
-}
 </style>
 </head>
 <body>
@@ -945,7 +930,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.30";
+var APP_VERSION = "20261129.32";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -5329,6 +5314,16 @@ function handleOAuthRelayReturn() {
     if (!om) return false;
     targetOrigin = om[0];
   }
+  /* Liste blanche des origines de retour : le jeton ne part que
+     vers une copie de l'app. Origines admises : l'origine
+     canonique (le site publié) et l'origine de la copie qui
+     exécute ce retour (une copie de l'app ne peut renvoyer le
+     jeton qu'à sa propre origine). Toute autre origine encodée
+     dans le « state » est rejetée : aucun jeton ne part vers un
+     site tiers, ni par postMessage ni par redirection. */
+  var relayAllowed = (targetOrigin === CANONICAL_ORIGIN);
+  try { if (!relayAllowed && window.location && targetOrigin === window.location.origin) relayAllowed = true; } catch (e) {}
+  if (!relayAllowed) return false;
   var msg = { type: "dp-oauth-relay", nonce: m[1] };
   if (params.access_token) { msg.access_token = params.access_token; msg.expires_in = params.expires_in || ""; }
   else msg.error = params.error || "access_denied";
@@ -6404,16 +6399,16 @@ function renderHelp() {
     + '<button type="button" class="bag-backdrop" id="help-backdrop" aria-label="Fermer l\'aide"></button>'
     + '<div class="legend-dialog papier" id="help-dialog" role="dialog" aria-modal="true" aria-label="Aide : comment trouver le Client ID Google">'
     + '<div class="legend-head"><div style="min-width:0"><h3>Connecter Google Drive</h3>'
-    + '<p class="sub">À faire une seule fois, dans Google Cloud Console.</p></div>'
+    + '<p class="sub">Configuration à faire une seule fois, dans Google Cloud Console.</p></div>'
     + '<button type="button" class="round-btn" id="help-close" aria-label="Fermer l\'aide">' + icon("x", 18) + "</button></div>"
     + '<div class="legend-body" id="help-body" data-drag-scroll><ol class="help-steps">'
-    + '<li>Va sur <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a> et crée un projet (ou choisis-en un qui existe déjà).</li>'
-    + '<li>Dans <b>API et services</b> puis <b>Bibliothèque</b>, active <b>Google Drive API</b>.</li>'
-    + '<li>Dans <b>Écran de consentement OAuth</b>, choisis <b>Externe</b>, puis ajoute les autorisations (les « scopes ») : <span class="val">https://www.googleapis.com/auth/drive.readonly</span> et <span class="val">https://www.googleapis.com/auth/drive.file</span></li>'
-    + '<li>Dans <b>Identifiants</b>, crée un <b>ID client OAuth</b> de type <b>Application Web</b>. Dans « Origines JavaScript autorisées », ajoute : <span class="val">https://ermenbracht.github.io</span> <a href="https://console.cloud.google.com/apis/credentials?project=dungeon-pages" target="_blank" rel="noopener">Ouvrir tes Identifiants pour voir ton ID client</a></li>'
-    + '<li>Google affiche alors ton <b>Client ID</b> : copie-le dans le champ à l\'ouverture de l\'app.</li>'
-    + '<li>Dans ton Google Drive, tes fiches doivent être dans un dossier nommé <span class="val">Dungeon Pages FR</span> et tes sauvegardes iront dans un dossier nommé <span class="val">Sauvegardes</span> (l\'app le crée s\'il n\'existe pas).</li>'
-    + '<li>Reviens ici, entre ton Client ID à l\'ouverture de l\'app et appuie sur <b>Se connecter à Google Drive</b> : l\'app trouve les deux dossiers toute seule et télécharge tes fiches depuis ton Drive.</li>'
+    + '<li>Sur <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a>, créez un projet (ou choisissez-en un qui existe déjà).</li>'
+    + '<li>Dans <b>API et services</b>, puis <b>Bibliothèque</b>, activez <b>Google Drive API</b>.</li>'
+    + '<li>Dans <b>Écran de consentement OAuth</b>, choisissez <b>Externe</b>, puis ajoutez les autorisations (les « scopes ») : <span class="val">https://www.googleapis.com/auth/drive.readonly</span> et <span class="val">https://www.googleapis.com/auth/drive.file</span></li>'
+    + '<li>Dans <b>Identifiants</b>, créez un <b>ID client OAuth</b> de type <b>Application Web</b>. Dans « Origines JavaScript autorisées », ajoutez : <span class="val">https://ermenbracht.github.io</span> — <a href="https://console.cloud.google.com/apis/credentials?project=dungeon-pages" target="_blank" rel="noopener">Ouvrir vos Identifiants pour voir votre ID client</a></li>'
+    + '<li>Google affiche alors votre <b>Client ID</b> : copiez-le dans le champ Client ID de l\'app.</li>'
+    + '<li>Dans votre Google Drive, placez vos fiches dans un dossier nommé <span class="val">Dungeon Pages FR</span>. Vos sauvegardes vont dans un dossier nommé <span class="val">Sauvegardes</span> (l\'app le crée s\'il n\'existe pas).</li>'
+    + '<li>Entrez votre Client ID à l\'ouverture de l\'app, puis appuyez sur <b>Se connecter à Google Drive</b> : l\'app trouve les deux dossiers et télécharge vos fiches depuis votre Drive.</li>'
     + "</ol></div></div></div>";
   el("help-backdrop").addEventListener("click", function () { helpOpen = false; renderHelp(); });
   el("help-close").addEventListener("click", function () { helpOpen = false; renderHelp(); });
