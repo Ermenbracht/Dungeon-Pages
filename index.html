@@ -607,7 +607,7 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
    0,875 rem, le bas gonflait, la bande dépassait 69 px et les
    boutons n'étaient plus centrés (ils paraissaient trop hauts). */
 .viewer-footer { border-top: 1px solid var(--border-dark); background: var(--bg); padding: 0.875rem 1.25rem; }
-.vf-in { margin: 0 auto; display: flex; max-width: 860px; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
+.vf-in { margin: 0 auto; display: flex; max-width: 860px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.625rem; }
 /* Le X de fermeture et la switch Crayon/Souris ont exactement le
    look du bouton de brassage de dés de la barre de dés (.reroll-btn) :
    même taille (--die-size), mêmes coins, même petit contour. */
@@ -628,7 +628,13 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
    bande 0.5). Ici, le séparateur est pris entre DEUX gaps du pied
    de 0.625 : 0.625 + 0.75 + 0.625 = 2 rem, pas un de plus. */
 .vf-sep-x { width: 0.75rem; flex-shrink: 0; }
-.vf-spacer { min-width: 2.25rem; flex: 1; }
+/* Espace fixe entre le groupe Crayon/Souris et les tailles : la
+   largeur d'une bulle de taille (2,25 rem), comme l'espace avant
+   l'efface. Il ne s'étire plus (flex: 1 avant) : sur un écran large,
+   il avalait tout le vide et la barre partait en plein écran, le X
+   collé à gauche, l'efface collée à droite, un grand trou au milieu.
+   La barre reste un groupe compact, centré par .vf-in. */
+.vf-spacer { width: 2.25rem; flex-shrink: 0; }
 .vf-spacer9 { width: 2.25rem; flex-shrink: 0; }
 /* Les ronds de couleurs, les ronds de taille de trait et le bouton
    Efface ont exactement le même look et la même taille que le X et
@@ -638,7 +644,7 @@ body.appareil-tablette.fs-x #mainnav { padding-left: 6.75rem; }
 .size-btn:hover { filter: brightness(1.25); }
 .size-btn.on { box-shadow: inset 0 0 0 2px var(--gold); }
 .size-dot { display: block; border-radius: 9999px; background: var(--text-on-dark); }
-.color-dot { display: block; height: 1.25rem; width: 1.25rem; border-radius: 9999px; border: 1px solid rgba(0, 0, 0, 0.4); }
+.color-dot { display: block; height: 1.25rem; width: 1.25rem; border-radius: 9999px; border: 1px solid rgba(255, 255, 255, 0.38); }
 .eraser-btn { height: var(--die-size); width: var(--die-size); min-height: var(--die-size); min-width: var(--die-size); flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 0.5rem; background: var(--surface-dark); color: var(--text-on-dark); box-shadow: inset 0 0 0 1px var(--border-dark); border: none; padding: 0; transition: filter 0.15s; }
 .eraser-btn:hover { filter: brightness(1.25); }
 .eraser-btn[aria-pressed="true"] { background: var(--gold); color: #241d12; }
@@ -940,7 +946,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.35";
+var APP_VERSION = "20261129.36";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
@@ -3948,8 +3954,13 @@ function renderViewerTools() {
       html += '<button type="button" class="size-btn' + (V.eraserSize === s.id ? " on" : "") + '" data-esize="' + s.id + '" aria-label="' + s.label + '" aria-pressed="' + (V.eraserSize === s.id) + '"><span class="size-dot" style="width:' + d + "px;height:" + d + 'px"></span></button>';
     });
   } else {
-    PEN_SIZES.filter(function (s) { return s.id !== "epais"; }).forEach(function (s) {
-      var d = Math.max(3, Math.round(s.width / 0.0032 * 5));
+    PEN_SIZES.filter(function (s) { return s.id !== "epais"; }).forEach(function (s, i) {
+      /* Points à la même échelle que ceux de l'efface (9, 14, 19) :
+         5 puis 9 px. L'ancien calcul tiré de la largeur du trait
+         donnait 3 et 5 px, des poussières presque invisibles, et la
+         pastille noire juste après ressemblait à un énorme cercle
+         noir collé aux points de taille. */
+      var d = 5 + i * 4;
       html += '<button type="button" class="size-btn' + (V.penSize === s.id ? " on" : "") + '" data-psize="' + s.id + '" aria-label="' + s.label + '" aria-pressed="' + (V.penSize === s.id) + '"><span class="size-dot" style="width:' + d + "px;height:" + d + 'px"></span></button>';
     });
     PEN_COLORS.forEach(function (c) {
@@ -6579,7 +6590,7 @@ function openSyncModal() {
   if (cfg.clientId) el("drive-client-id").value = cfg.clientId;
   var ver = el("app-version-label");
   /* Numéro affiché coupé par un espace insécable de largeur nulle :
-     le texte visible reste « 20261129.35 », mais iOS ne peut plus le
+     le texte visible reste « 20261129.36 », mais iOS ne peut plus le
      reconnaître comme un numéro de téléphone cliquable (en plus de la
      balise meta format-detection telephone=no). */
   if (ver) ver.textContent = APP_VERSION.replace(/^(\d{4})/, "$1\u200B");
