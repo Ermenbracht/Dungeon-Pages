@@ -817,6 +817,22 @@ body:has(.modal.show) #mainview::-webkit-scrollbar-thumb, body:has(.modal.show) 
 .save-msg svg { color: var(--accent-deep); }
 .save-prog { height: 0.45rem; border-radius: 9999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; margin: 0 0 0.3rem; }
 .save-prog-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 9999px; }
+
+/* ---------- Écran large : contenu aussi large que le menu du haut ----------
+   À partir de 640px (tablette et ordinateur), le menu du haut occupe
+   toute la largeur de l'écran, mais le contenu restait dans une
+   colonne centrée étroite (.aventures à 620px, Accueil à 72rem,
+   Règlements à 68rem), avec de grandes marges vides. On lève ces
+   plafonds pour que le contenu prenne la même largeur que le menu.
+   En dessous de 640px (téléphone), rien ne change : le contenu y
+   remplit déjà l'écran. Placé en fin de feuille pour passer après
+   les règles de base de même spécificité. */
+@media (min-width: 640px) {
+  .mainwrap { max-width: none; }
+  #mainview.mainwrap-home > section { max-width: none; }
+  .aventures { max-width: none; }
+  .rules-inner { max-width: none; }
+}
 </style>
 </head>
 <body>
@@ -922,7 +938,7 @@ var FICHES = [{"n":"01","h":"Zafinn","c":"Sorcier errant","l":"Highmount Village
    aussi dans la version publiée en un seul fichier, où il n'y a
    pas de fichier de version distinct à relire. Le garde-fou
    (sessionStorage) empêche toute boucle de rechargement. */
-var APP_VERSION = "20261129.28";
+var APP_VERSION = "20261129.29";
 function checkAppVersion() {
   try {
     if (window.location && window.location.protocol === "file:") return;
